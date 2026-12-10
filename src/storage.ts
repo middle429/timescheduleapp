@@ -1,4 +1,4 @@
-import { AppData, ScheduleItem } from './types';
+import { AppData, ChecklistItem, ScheduleItem } from './types';
 
 const STORAGE_KEY = 'fluid_schedule_app_v1';
 
@@ -119,12 +119,24 @@ function createInitialData(): AppData {
     },
   ];
 
+  const checklistItems: ChecklistItem[] = [
+    {
+      id: 'chk-sample-1',
+      title: '書類の提出確認',
+      categoryId: 'cat-work',
+      memo: '',
+      completed: false,
+      createdAt: Date.now(),
+    },
+  ];
+
   return {
     categories,
     schedulesByDate: {
       [todayKey]: sampleToday,
     },
     patterns,
+    checklistItems,
   };
 }
 
@@ -144,6 +156,9 @@ export function loadAppData(): AppData {
           ? parsed.schedulesByDate
           : {},
       patterns: Array.isArray(parsed.patterns) ? parsed.patterns : [],
+      checklistItems: Array.isArray(parsed.checklistItems)
+        ? parsed.checklistItems
+        : [],
     };
   } catch {
     return createInitialData();

@@ -18,6 +18,8 @@ interface ScheduleEditorFieldsProps {
   onAddCategory: (name: string, paletteId: string) => Category;
   onPreviewPalette?: (palette: ColorPalette) => void;
   autoFocusTitle?: boolean;
+  showTimeRange?: boolean;
+  titlePlaceholder?: string;
 }
 
 export const ScheduleEditorFields: React.FC<ScheduleEditorFieldsProps> = ({
@@ -27,6 +29,8 @@ export const ScheduleEditorFields: React.FC<ScheduleEditorFieldsProps> = ({
   onAddCategory,
   onPreviewPalette,
   autoFocusTitle = false,
+  showTimeRange = true,
+  titlePlaceholder = '予定名',
 }) => {
   const [addingCat, setAddingCat] = useState(false);
   const [newCatName, setNewCatName] = useState('');
@@ -44,30 +48,32 @@ export const ScheduleEditorFields: React.FC<ScheduleEditorFieldsProps> = ({
 
   return (
     <>
-      <div className="time-inputs-row">
-        <input
-          type="time"
-          className="glass-input time-input num-font"
-          value={draft.startTime}
-          onChange={(e) => onChange({ ...draft, startTime: e.target.value })}
-          aria-label="開始時刻"
-        />
-        <span className="num-font" style={{ opacity: 0.55, fontWeight: 700 }}>
-          〜
-        </span>
-        <input
-          type="time"
-          className="glass-input time-input num-font"
-          value={draft.endTime}
-          onChange={(e) => onChange({ ...draft, endTime: e.target.value })}
-          aria-label="終了時刻"
-        />
-      </div>
+      {showTimeRange && (
+        <div className="time-inputs-row">
+          <input
+            type="time"
+            className="glass-input time-input num-font"
+            value={draft.startTime}
+            onChange={(e) => onChange({ ...draft, startTime: e.target.value })}
+            aria-label="開始時刻"
+          />
+          <span className="num-font" style={{ opacity: 0.55, fontWeight: 700 }}>
+            〜
+          </span>
+          <input
+            type="time"
+            className="glass-input time-input num-font"
+            value={draft.endTime}
+            onChange={(e) => onChange({ ...draft, endTime: e.target.value })}
+            aria-label="終了時刻"
+          />
+        </div>
+      )}
 
       <input
         type="text"
         className="glass-input"
-        placeholder="予定名"
+        placeholder={titlePlaceholder}
         value={draft.title}
         autoFocus={autoFocusTitle}
         onChange={(e) => onChange({ ...draft, title: e.target.value })}

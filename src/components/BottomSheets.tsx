@@ -562,3 +562,99 @@ export const DateSheet: React.FC<DateSheetProps> = ({
     </SheetShell>
   );
 };
+
+/* 5. Add Checklist Item Bottom Sheet */
+interface AddChecklistSheetProps {
+  open: boolean;
+  defaultCategoryId: string;
+  categories: Category[];
+  accentPalette: ColorPalette;
+  onClose: () => void;
+  onSave: (draft: { title: string; categoryId: string; memo: string }) => void;
+  onAddCategory: (name: string, paletteId: string) => Category;
+  onPreviewPalette: (palette: ColorPalette) => void;
+}
+
+export const AddChecklistSheet: React.FC<AddChecklistSheetProps> = ({
+  open,
+  defaultCategoryId,
+  categories,
+  accentPalette,
+  onClose,
+  onSave,
+  onAddCategory,
+  onPreviewPalette,
+}) => {
+  const [draft, setDraft] = useState<ScheduleDraft>({
+    startTime: '09:00',
+    endTime: '10:00',
+    title: '',
+    categoryId: defaultCategoryId,
+    memo: '',
+  });
+
+  useEffect(() => {
+    if (open) {
+      setDraft({
+        startTime: '09:00',
+        endTime: '10:00',
+        title: '',
+        categoryId: defaultCategoryId,
+        memo: '',
+      });
+    }
+  }, [open, defaultCategoryId]);
+
+  const selectedCat = categories.find((c) => c.id === draft.categoryId);
+  const btnPalette = selectedCat
+    ? getPaletteById(selectedCat.paletteId)
+    : accentPalette;
+
+  const handleConfirm = () => {
+    if (!draft.title.trim()) return;
+    onSave({
+      title: draft.title.trim(),
+      categoryId: draft.categoryId,
+      memo: draft.memo,
+    });
+    onClose();
+  };
+
+  return (
+    <SheetShell
+      open={open}
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" className="sheet-btn-close" onClick={onClose}>
+            <X size={17} />
+            閉じる
+          </button>
+          <button
+            type="button"
+            className="sheet-btn-save"
+            disabled={!draft.title.trim()}
+            onClick={handleConfirm}
+            style={{
+              background: `linear-gradient(135deg, ${btnPalette.primary}, ${btnPalette.secondary})`,
+            }}
+          >
+            <Check size={18} strokeWidth={2.6} />
+            保存
+          </button>
+        </>
+      }
+    >
+      <ScheduleEditorFields
+        draft={draft}
+        categories={categories}
+        onChange={setDraft}
+        onAddCategory={onAddCategory}
+        onPreviewPalette={onPreviewPalette}
+        autoFocusTitle
+        showTimeRange={false}
+        titlePlaceholder="項目名"
+      />
+    </SheetShell>
+  );
+};

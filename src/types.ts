@@ -37,10 +37,20 @@ export interface SchedulePattern {
   items: ScheduleItem[];
 }
 
+export interface ChecklistItem {
+  id: string;
+  title: string;
+  categoryId: string;
+  memo: string;
+  completed: boolean;
+  createdAt: number;
+}
+
 export interface AppData {
   categories: Category[];
   schedulesByDate: Record<string, ScheduleItem[]>;
   patterns: SchedulePattern[];
+  checklistItems: ChecklistItem[];
 }
 
 export function getPaletteById(paletteId?: string): ColorPalette {
