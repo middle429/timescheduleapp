@@ -80,42 +80,44 @@ export const ScheduleEditorFields: React.FC<ScheduleEditorFieldsProps> = ({
       />
 
       <div className="category-choices-wrap">
-        {categories.map((cat) => {
-          const pal = getPaletteById(cat.paletteId);
-          const selected = draft.categoryId === cat.id;
-          return (
-            <button
-              key={cat.id}
-              type="button"
-              className="cat-filter-pill"
-              onClick={() => {
-                const nextId = selected ? '' : cat.id;
-                onChange({ ...draft, categoryId: nextId });
-                if (!selected) {
-                  onPreviewPalette?.(pal);
-                }
-              }}
-              style={
-                selected
-                  ? {
-                      borderColor: pal.primary,
-                      background: `linear-gradient(135deg, ${pal.primary}2b, ${pal.secondary}2b)`,
-                      boxShadow: `0 0 16px ${pal.primary}33`,
-                    }
-                  : undefined
-              }
-            >
-              <span
-                className="cat-dot"
-                style={{
-                  background: `linear-gradient(135deg, ${pal.primary}, ${pal.secondary})`,
-                  boxShadow: `0 0 8px ${pal.primary}`,
+        {categories
+          .filter((cat) => !cat.hidden || draft.categoryId === cat.id)
+          .map((cat) => {
+            const pal = getPaletteById(cat.paletteId);
+            const selected = draft.categoryId === cat.id;
+            return (
+              <button
+                key={cat.id}
+                type="button"
+                className="cat-filter-pill"
+                onClick={() => {
+                  const nextId = selected ? '' : cat.id;
+                  onChange({ ...draft, categoryId: nextId });
+                  if (!selected) {
+                    onPreviewPalette?.(pal);
+                  }
                 }}
-              />
-              <span>{cat.name}</span>
-            </button>
-          );
-        })}
+                style={
+                  selected
+                    ? {
+                        borderColor: pal.primary,
+                        background: `linear-gradient(135deg, ${pal.primary}2b, ${pal.secondary}2b)`,
+                        boxShadow: `0 0 16px ${pal.primary}33`,
+                      }
+                    : undefined
+                }
+              >
+                <span
+                  className="cat-dot"
+                  style={{
+                    background: `linear-gradient(135deg, ${pal.primary}, ${pal.secondary})`,
+                    boxShadow: `0 0 8px ${pal.primary}`,
+                  }}
+                />
+                <span>{cat.name}</span>
+              </button>
+            );
+          })}
 
         <button
           type="button"

@@ -1,6 +1,17 @@
 import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { Check, Plus, Trash2, X } from 'lucide-react';
+import { motion, AnimatePresence, Reorder, useDragControls } from 'framer-motion';
+import {
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Eye,
+  EyeOff,
+  GripVertical,
+  Pencil,
+  Plus,
+  Trash2,
+  X,
+} from 'lucide-react';
 import {
   Category,
   ColorPalette,
@@ -324,12 +335,225 @@ export const PatternSheet: React.FC<PatternSheetProps> = ({
 };
 
 /* 3. Category Manage Bottom Sheet */
+interface CategoryRowProps {
+  cat: Category;
+  index: number;
+  total: number;
+  onMove: (delta: -1 | 1) => void;
+  onUpdate: (updated: Category) => void;
+  onDelete: () => void;
+  onPreviewPalette: (palette: ColorPalette) => void;
+}
+
+const CategoryRowItem: React.FC<CategoryRowProps> = ({
+  cat,
+  index,
+  total,
+  onMove,
+  onUpdate,
+  onDelete,
+  onPreviewPalette,
+}) => {
+  const dragControls = useDragControls();
+  const [editing, setEditing] = useState(false);
+  const [editName, setEditName] = useState(cat.name);
+  const [editPaletteId, setEditPaletteId] = useState(cat.paletteId);
+
+  const pal = getPaletteById(editing ? editPaletteId : cat.paletteId);
+
+  const openEdit = () => {
+    setEditName(cat.name);
+    setEditPaletteId(cat.paletteId);
+    setEditing(true);
+  };
+
+  const saveEdit = () => {
+    const trimmed = editName.trim();
+    if (!trimmed) return;
+    onUpdate({
+      ...cat,
+      name: trimmed,
+      paletteId: editPaletteId,
+    });
+    setEditing(false);
+  };
+
+  return (
+    <Reorder.Item
+      value={cat}
+      dragListener={false}
+      dragControls={dragControls}
+      transition={SHEET_SPRING}
+      className={`cat-manage-card ${cat.hidden ? 'is-hidden' : ''}`}
+      style={{ listStyle: 'none' }}
+    >
+      <div className="cat-manage-top">
+        <div className="cat-manage-left">
+          <button
+            type="button"
+            className="cat-drag-handle"
+            onPointerDown={(e) => dragControls.start(e)}
+            aria-label="並び替え"
+          >
+            <GripVertical size={16} />
+          </button>
+
+          <span
+            className="cat-dot"
+            style={{
+              width: 11,
+              height: 11,
+              background: `linear-gradient(135deg, ${pal.primary}, ${pal.secondary})`,
+              boxShadow: cat.hidden ? 'none' : `0 0 10px ${pal.primary}`,
+              opacity: cat.hidden ? 0.45 : 1,
+            }}
+          />
+
+          <span className="cat-manage-name">{cat.name}</span>
+
+          {cat.hidden && <span className="cat-hidden-badge">非表示</span>}
+        </div>
+
+        <div className="cat-manage-actions">
+          <button
+            type="button"
+            className="cat-icon-btn"
+            disabled={index === 0}
+            onClick={() => onMove(-1)}
+            aria-label="上へ"
+          >
+            <ChevronUp size={15} />
+          </button>
+
+          <button
+            type="button"
+            className="cat-icon-btn"
+            disabled={index === total - 1}
+            onClick={() => onMove(1)}
+            aria-label="下へ"
+          >
+            <ChevronDown size={15} />
+          </button>
+
+          <button
+            type="button"
+            className={`cat-icon-btn ${cat.hidden ? 'muted' : 'active-eye'}`}
+            onClick={() => onUpdate({ ...cat, hidden: !cat.hidden })}
+            aria-label={cat.hidden ? '表示する' : '非表示にする'}
+            style={
+              !cat.hidden
+                ? {
+                    color: pal.primary,
+                    borderColor: `${pal.primary}44`,
+                    background: `${pal.primary}14`,
+                  }
+                : undefined
+            }
+          >
+            {cat.hidden ? <EyeOff size={14} /> : <Eye size={14} />}
+          </button>
+
+          <button
+            type="button"
+            className="cat-icon-btn"
+            onClick={() => (editing ? setEditing(false) : openEdit())}
+            aria-label="編集"
+            style={
+              editing
+                ? {
+                    borderColor: 'rgba(255,255,255,0.4)',
+                    background: 'rgba(255,255,255,0.16)',
+                  }
+                : undefined
+            }
+          >
+            <Pencil size={13} />
+          </button>
+
+          <button
+            type="button"
+            className="cat-icon-btn danger"
+            onClick={onDelete}
+            aria-label="削除"
+          >
+            <Trash2 size={13} />
+          </button>
+        </div>
+      </div>
+
+      <AnimatePresence initial={false}>
+        {editing && (
+          <motion.div
+            className="cat-inline-edit-panel"
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+            exit={{ opacity: 0, height: 0 }}
+            transition={SHEET_SPRING}
+          >
+            <input
+              type="text"
+              className="glass-input"
+              placeholder="カテゴリー名"
+              value={editName}
+              autoFocus
+              onChange={(e) => setEditName(e.target.value)}
+            />
+            <div className="palette-swatches-row">
+              {PALETTES.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  className={`palette-swatch-btn ${editPaletteId === p.id ? 'selected' : ''}`}
+                  style={{
+                    background: `linear-gradient(135deg, ${p.primary}, ${p.secondary})`,
+                  }}
+                  onClick={() => {
+                    setEditPaletteId(p.id);
+                    onPreviewPalette(p);
+                  }}
+                  aria-label={p.id}
+                />
+              ))}
+            </div>
+            <div className="inline-editor-footer">
+              <button
+                type="button"
+                className="sheet-btn-close"
+                style={{ height: 38, fontSize: '0.82rem' }}
+                onClick={() => setEditing(false)}
+              >
+                閉じる
+              </button>
+              <button
+                type="button"
+                className="sheet-btn-save"
+                style={{
+                  height: 38,
+                  fontSize: '0.82rem',
+                  background: `linear-gradient(135deg, ${pal.primary}, ${pal.secondary})`,
+                }}
+                disabled={!editName.trim()}
+                onClick={saveEdit}
+              >
+                <Check size={14} strokeWidth={2.6} />
+                保存
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </Reorder.Item>
+  );
+};
+
 interface CategorySheetProps {
   open: boolean;
   categories: Category[];
   accentPalette: ColorPalette;
   onClose: () => void;
   onAddCategory: (name: string, paletteId: string) => Category;
+  onUpdateCategory: (updated: Category) => void;
+  onReorderCategories: (nextCategories: Category[]) => void;
   onDeleteCategory: (categoryId: string) => void;
   onPreviewPalette: (palette: ColorPalette) => void;
 }
@@ -339,6 +563,8 @@ export const CategorySheet: React.FC<CategorySheetProps> = ({
   categories,
   onClose,
   onAddCategory,
+  onUpdateCategory,
+  onReorderCategories,
   onDeleteCategory,
   onPreviewPalette,
 }) => {
@@ -350,6 +576,15 @@ export const CategorySheet: React.FC<CategorySheetProps> = ({
   }, [open]);
 
   const activePal = getPaletteById(paletteId);
+
+  const handleMove = (index: number, delta: -1 | 1) => {
+    const target = index + delta;
+    if (target < 0 || target >= categories.length) return;
+    const next = [...categories];
+    const [moved] = next.splice(index, 1);
+    next.splice(target, 0, moved);
+    onReorderCategories(next);
+  };
 
   return (
     <SheetShell
@@ -363,35 +598,26 @@ export const CategorySheet: React.FC<CategorySheetProps> = ({
       }
     >
       {categories.length > 0 && (
-        <div className="sheet-list">
-          {categories.map((cat) => {
-            const pal = getPaletteById(cat.paletteId);
-            return (
-              <div key={cat.id} className="sheet-list-card">
-                <div className="sheet-list-title">
-                  <span
-                    className="cat-dot"
-                    style={{
-                      width: 11,
-                      height: 11,
-                      background: `linear-gradient(135deg, ${pal.primary}, ${pal.secondary})`,
-                      boxShadow: `0 0 10px ${pal.primary}`,
-                    }}
-                  />
-                  <span>{cat.name}</span>
-                </div>
-                <button
-                  type="button"
-                  className="mini-action-btn danger"
-                  onClick={() => onDeleteCategory(cat.id)}
-                >
-                  <Trash2 size={13} />
-                  削除
-                </button>
-              </div>
-            );
-          })}
-        </div>
+        <Reorder.Group
+          axis="y"
+          values={categories}
+          onReorder={onReorderCategories}
+          className="sheet-list"
+          style={{ margin: 0, padding: 0 }}
+        >
+          {categories.map((cat, idx) => (
+            <CategoryRowItem
+              key={cat.id}
+              cat={cat}
+              index={idx}
+              total={categories.length}
+              onMove={(delta) => handleMove(idx, delta)}
+              onUpdate={onUpdateCategory}
+              onDelete={() => onDeleteCategory(cat.id)}
+              onPreviewPalette={onPreviewPalette}
+            />
+          ))}
+        </Reorder.Group>
       )}
 
       <div className="inline-new-cat-box">

@@ -19,6 +19,7 @@ export interface Category {
   id: string;
   name: string;
   paletteId: string;
+  hidden?: boolean;
 }
 
 export interface ScheduleItem {

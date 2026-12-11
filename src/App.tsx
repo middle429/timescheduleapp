@@ -125,6 +125,21 @@ export const App: React.FC = () => {
     return map;
   }, [data.categories]);
 
+  const visibleCategories = useMemo(
+    () => data.categories.filter((c) => !c.hidden),
+    [data.categories]
+  );
+
+  // Reset active filter if the selected category was hidden or removed
+  useEffect(() => {
+    if (categoryFilterId !== 'all') {
+      const cat = categoryMap.get(categoryFilterId);
+      if (!cat || cat.hidden) {
+        setCategoryFilterId('all');
+      }
+    }
+  }, [categoryFilterId, categoryMap]);
+
   // Raw items for current schedule view (either selected date or active pattern)
   const currentItems = useMemo(() => {
     const list = activePattern
@@ -367,18 +382,38 @@ export const App: React.FC = () => {
     setSelectedItemId(null);
   };
 
-  // Category CRUD
+  // Category CRUD, Reorder & Visibility
   const handleAddCategory = (name: string, paletteId: string): Category => {
     const created: Category = {
       id: `cat-${generateId()}`,
       name,
       paletteId,
+      hidden: false,
     };
     setData((prev) => ({
       ...prev,
       categories: [...prev.categories, created],
     }));
     return created;
+  };
+
+  const handleUpdateCategory = (updated: Category) => {
+    setData((prev) => ({
+      ...prev,
+      categories: prev.categories.map((c) =>
+        c.id === updated.id ? updated : c
+      ),
+    }));
+    if (updated.hidden && categoryFilterId === updated.id) {
+      setCategoryFilterId('all');
+    }
+  };
+
+  const handleReorderCategories = (nextCategories: Category[]) => {
+    setData((prev) => ({
+      ...prev,
+      categories: nextCategories,
+    }));
   };
 
   const handleDeleteCategory = (categoryId: string) => {
@@ -471,7 +506,7 @@ export const App: React.FC = () => {
   const defaultCategoryId =
     categoryFilterId !== 'all'
       ? categoryFilterId
-      : data.categories[0]?.id ?? '';
+      : visibleCategories[0]?.id ?? '';
 
   const dispDate = formatDisplayDate(selectedDate);
   const showYear = dispDate.year !== String(now.getFullYear());
@@ -628,7 +663,8 @@ export const App: React.FC = () => {
                   ) : (
                     <AnimatePresence initial={false}>
                       {visibleItems.map((item, idx) => {
-                        const cat = categoryMap.get(item.categoryId);
+                        const rawCat = categoryMap.get(item.categoryId);
+                        const cat = rawCat && !rawCat.hidden ? rawCat : undefined;
                         const sMin = timeToMinutes(item.startTime);
                         const eMin = timeToMinutes(item.endTime);
                         const isActiveNow =
@@ -699,23 +735,26 @@ export const App: React.FC = () => {
                   ) : (
                     <AnimatePresence initial={false}>
                       {checklistStatusFilter !== 'done' &&
-                        todoChecklistItems.map((item) => (
-                          <ChecklistCard
-                            key={item.id}
-                            item={item}
-                            category={categoryMap.get(item.categoryId)}
-                            categories={data.categories}
-                            isSelected={selectedItemId === item.id}
-                            onSelect={() => setSelectedItemId(item.id)}
-                            onToggleComplete={() =>
-                              handleToggleChecklistComplete(item.id)
-                            }
-                            onUpdate={handleUpdateChecklistItem}
-                            onDelete={() => handleDeleteChecklistItem(item.id)}
-                            onAddCategory={handleAddCategory}
-                            onPreviewPalette={setPreviewPalette}
-                          />
-                        ))}
+                        todoChecklistItems.map((item) => {
+                          const rawCat = categoryMap.get(item.categoryId);
+                          return (
+                            <ChecklistCard
+                              key={item.id}
+                              item={item}
+                              category={rawCat && !rawCat.hidden ? rawCat : undefined}
+                              categories={data.categories}
+                              isSelected={selectedItemId === item.id}
+                              onSelect={() => setSelectedItemId(item.id)}
+                              onToggleComplete={() =>
+                                handleToggleChecklistComplete(item.id)
+                              }
+                              onUpdate={handleUpdateChecklistItem}
+                              onDelete={() => handleDeleteChecklistItem(item.id)}
+                              onAddCategory={handleAddCategory}
+                              onPreviewPalette={setPreviewPalette}
+                            />
+                          );
+                        })}
 
                       {checklistStatusFilter === 'all' &&
                         doneChecklistItems.length > 0 && (
@@ -735,23 +774,26 @@ export const App: React.FC = () => {
                         )}
 
                       {checklistStatusFilter !== 'todo' &&
-                        doneChecklistItems.map((item) => (
-                          <ChecklistCard
-                            key={item.id}
-                            item={item}
-                            category={categoryMap.get(item.categoryId)}
-                            categories={data.categories}
-                            isSelected={selectedItemId === item.id}
-                            onSelect={() => setSelectedItemId(item.id)}
-                            onToggleComplete={() =>
-                              handleToggleChecklistComplete(item.id)
-                            }
-                            onUpdate={handleUpdateChecklistItem}
-                            onDelete={() => handleDeleteChecklistItem(item.id)}
-                            onAddCategory={handleAddCategory}
-                            onPreviewPalette={setPreviewPalette}
-                          />
-                        ))}
+                        doneChecklistItems.map((item) => {
+                          const rawCat = categoryMap.get(item.categoryId);
+                          return (
+                            <ChecklistCard
+                              key={item.id}
+                              item={item}
+                              category={rawCat && !rawCat.hidden ? rawCat : undefined}
+                              categories={data.categories}
+                              isSelected={selectedItemId === item.id}
+                              onSelect={() => setSelectedItemId(item.id)}
+                              onToggleComplete={() =>
+                                handleToggleChecklistComplete(item.id)
+                              }
+                              onUpdate={handleUpdateChecklistItem}
+                              onDelete={() => handleDeleteChecklistItem(item.id)}
+                              onAddCategory={handleAddCategory}
+                              onPreviewPalette={setPreviewPalette}
+                            />
+                          );
+                        })}
                     </AnimatePresence>
                   )}
                 </div>
@@ -837,7 +879,7 @@ export const App: React.FC = () => {
                 </button>
               )}
 
-              {data.categories.map((cat) => {
+              {visibleCategories.map((cat) => {
                 const pal = getPaletteById(cat.paletteId);
                 const active = categoryFilterId === cat.id;
                 return (
@@ -879,7 +921,7 @@ export const App: React.FC = () => {
                 aria-label="カテゴリー編集"
               >
                 <Tag size={13} />
-                <Plus size={13} />
+                <span>編集</span>
               </button>
             </div>
 
@@ -1092,6 +1134,8 @@ export const App: React.FC = () => {
           accentPalette={activePalette}
           onClose={() => setCategorySheetOpen(false)}
           onAddCategory={handleAddCategory}
+          onUpdateCategory={handleUpdateCategory}
+          onReorderCategories={handleReorderCategories}
           onDeleteCategory={handleDeleteCategory}
           onPreviewPalette={setPreviewPalette}
         />
