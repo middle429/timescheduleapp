@@ -4,21 +4,25 @@ export interface ColorPalette {
   secondary: string;
 }
 
-export const PALETTES: ColorPalette[] = [
-  { id: 'acid-lime', primary: '#e2e8f0', secondary: '#94a3b8' },   // Silver Mist
-  { id: 'cyan-purple', primary: '#93c5fd', secondary: '#64748b' }, // Calm Slate Blue
-  { id: 'coral-amber', primary: '#cbd5e1', secondary: '#a8a29e' }, // Warm Stone
-  { id: 'neon-pink', primary: '#c4b5fd', secondary: '#71717a' },   // Muted Lavender Gray
-  { id: 'aqua-mint', primary: '#99f6e4', secondary: '#52525b' },   // Soft Sage Mist
-  { id: 'solar-gold', primary: '#fde68a', secondary: '#78716c' },  // Champagne Sand
+export const DEFAULT_PALETTES: ColorPalette[] = [
+  { id: 'acid-lime', primary: '#a3e635', secondary: '#4d7c0f' },
+  { id: 'cyan-purple', primary: '#60a5fa', secondary: '#3b82f6' },
+  { id: 'coral-amber', primary: '#fb7185', secondary: '#e11d48' },
+  { id: 'neon-pink', primary: '#c084fc', secondary: '#9333ea' },
+  { id: 'aqua-mint', primary: '#34d399', secondary: '#059669' },
+  { id: 'solar-gold', primary: '#fbbf24', secondary: '#d97706' },
+  { id: 'silver-mist', primary: '#e2e8f0', secondary: '#94a3b8' },
+  { id: 'warm-stone', primary: '#a8a29e', secondary: '#78716c' },
 ];
 
-export const DEFAULT_PALETTE: ColorPalette = PALETTES[0];
+export const PALETTES = DEFAULT_PALETTES;
+export const DEFAULT_PALETTE: ColorPalette = DEFAULT_PALETTES[6];
 
 export interface Category {
   id: string;
   name: string;
   paletteId: string;
+  customColor?: string;
   hidden?: boolean;
 }
 
@@ -49,12 +53,31 @@ export interface ChecklistItem {
 
 export interface AppData {
   categories: Category[];
+  palettes: ColorPalette[];
   schedulesByDate: Record<string, ScheduleItem[]>;
   patterns: SchedulePattern[];
   checklistItems: ChecklistItem[];
 }
 
-export function getPaletteById(paletteId?: string): ColorPalette {
-  if (!paletteId) return PALETTES[1];
-  return PALETTES.find((p) => p.id === paletteId) ?? PALETTES[1];
+export function getPaletteById(
+  paletteId?: string,
+  palettes: ColorPalette[] = DEFAULT_PALETTES
+): ColorPalette {
+  if (!paletteId) return palettes[0] ?? DEFAULT_PALETTE;
+  return (
+    palettes.find((p) => p.id === paletteId) ??
+    DEFAULT_PALETTES.find((p) => p.id === paletteId) ??
+    DEFAULT_PALETTE
+  );
+}
+
+export function resolveCategoryColor(
+  category?: Category,
+  palettes: ColorPalette[] = DEFAULT_PALETTES
+): string {
+  if (!category) return '#e2e8f0';
+  if (category.customColor && category.customColor.trim().length > 0) {
+    return category.customColor;
+  }
+  return getPaletteById(category.paletteId, palettes).primary;
 }

@@ -1,4 +1,4 @@
-import { AppData, ChecklistItem, ScheduleItem } from './types';
+import { AppData, ChecklistItem, DEFAULT_PALETTES, ScheduleItem } from './types';
 
 const STORAGE_KEY = 'fluid_schedule_app_v1';
 
@@ -132,6 +132,7 @@ function createInitialData(): AppData {
 
   return {
     categories,
+    palettes: DEFAULT_PALETTES.map((p) => ({ ...p })),
     schedulesByDate: {
       [todayKey]: sampleToday,
     },
@@ -149,8 +150,17 @@ export function loadAppData(): AppData {
       return initial;
     }
     const parsed = JSON.parse(raw) as Partial<AppData>;
+    const savedPalettes =
+      Array.isArray(parsed.palettes) && parsed.palettes.length > 0
+        ? DEFAULT_PALETTES.map((def) => {
+            const found = parsed.palettes?.find((p) => p.id === def.id);
+            return found ? { ...def, ...found } : { ...def };
+          })
+        : DEFAULT_PALETTES.map((p) => ({ ...p }));
+
     return {
       categories: Array.isArray(parsed.categories) ? parsed.categories : [],
+      palettes: savedPalettes,
       schedulesByDate:
         parsed.schedulesByDate && typeof parsed.schedulesByDate === 'object'
           ? parsed.schedulesByDate

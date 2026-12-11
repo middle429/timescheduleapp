@@ -1,7 +1,12 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Plus, Check } from 'lucide-react';
-import { Category, ColorPalette, PALETTES, getPaletteById } from '../types';
+import { ArrowUpDown, Plus, Check } from 'lucide-react';
+import {
+  Category,
+  ColorPalette,
+  resolveCategoryColor,
+} from '../types';
+import { TagColorPicker } from './TagColorPicker';
 
 export interface ScheduleDraft {
   startTime: string;
@@ -14,9 +19,16 @@ export interface ScheduleDraft {
 interface ScheduleEditorFieldsProps {
   draft: ScheduleDraft;
   categories: Category[];
+  palettes: ColorPalette[];
   onChange: (next: ScheduleDraft) => void;
-  onAddCategory: (name: string, paletteId: string) => Category;
-  onPreviewPalette?: (palette: ColorPalette) => void;
+  onAddCategory: (
+    name: string,
+    paletteId: string,
+    customColor?: string
+  ) => Category;
+  onUpdatePresetColor?: (paletteId: string, hex: string) => void;
+  onResetPresets?: () => void;
+  onOpenTagManager?: () => void;
   autoFocusTitle?: boolean;
   showTimeRange?: boolean;
   titlePlaceholder?: string;
@@ -25,24 +37,32 @@ interface ScheduleEditorFieldsProps {
 export const ScheduleEditorFields: React.FC<ScheduleEditorFieldsProps> = ({
   draft,
   categories,
+  palettes,
   onChange,
   onAddCategory,
-  onPreviewPalette,
+  onUpdatePresetColor,
+  onResetPresets,
+  onOpenTagManager,
   autoFocusTitle = false,
   showTimeRange = true,
   titlePlaceholder = '予定名',
 }) => {
   const [addingCat, setAddingCat] = useState(false);
   const [newCatName, setNewCatName] = useState('');
-  const [newCatPaletteId, setNewCatPaletteId] = useState(PALETTES[0].id);
+  const [newCatPaletteId, setNewCatPaletteId] = useState(
+    palettes[0]?.id ?? 'acid-lime'
+  );
+  const [newCatCustomColor, setNewCatCustomColor] = useState<
+    string | undefined
+  >(undefined);
 
   const handleCreateCategory = () => {
     const trimmed = newCatName.trim();
     if (!trimmed) return;
-    const created = onAddCategory(trimmed, newCatPaletteId);
+    const created = onAddCategory(trimmed, newCatPaletteId, newCatCustomColor);
     onChange({ ...draft, categoryId: created.id });
-    onPreviewPalette?.(getPaletteById(created.paletteId));
     setNewCatName('');
+    setNewCatCustomColor(undefined);
     setAddingCat(false);
   };
 
@@ -83,7 +103,7 @@ export const ScheduleEditorFields: React.FC<ScheduleEditorFieldsProps> = ({
         {categories
           .filter((cat) => !cat.hidden || draft.categoryId === cat.id)
           .map((cat) => {
-            const pal = getPaletteById(cat.paletteId);
+            const color = resolveCategoryColor(cat, palettes);
             const selected = draft.categoryId === cat.id;
             return (
               <motion.button
@@ -94,15 +114,17 @@ export const ScheduleEditorFields: React.FC<ScheduleEditorFieldsProps> = ({
                 onClick={() => {
                   const nextId = selected ? '' : cat.id;
                   onChange({ ...draft, categoryId: nextId });
-                  if (!selected) {
-                    onPreviewPalette?.(pal);
-                  }
                 }}
+                style={
+                  selected
+                    ? {
+                        borderColor: `${color}99`,
+                        boxShadow: `0 0 14px ${color}24`,
+                      }
+                    : undefined
+                }
               >
-                <span
-                  className="cat-dot"
-                  style={{ background: pal.primary }}
-                />
+                <span className="cat-dot" style={{ background: color }} />
                 <span>{cat.name}</span>
               </motion.button>
             );
@@ -110,17 +132,24 @@ export const ScheduleEditorFields: React.FC<ScheduleEditorFieldsProps> = ({
 
         <button
           type="button"
-          className="cat-filter-pill"
+          className={`cat-filter-pill ${addingCat ? 'is-active-pill' : ''}`}
           onClick={() => setAddingCat((v) => !v)}
-          aria-label="カテゴリー追加"
-          style={
-            addingCat
-              ? { borderColor: 'rgba(255,255,255,0.4)', background: 'rgba(255,255,255,0.14)' }
-              : undefined
-          }
+          aria-label="タグ追加"
         >
           <Plus size={14} />
         </button>
+
+        {onOpenTagManager && (
+          <button
+            type="button"
+            className="cat-filter-pill"
+            onClick={onOpenTagManager}
+            aria-label="タグ順序・色編集"
+          >
+            <ArrowUpDown size={13} />
+            <span>編集</span>
+          </button>
+        )}
       </div>
 
       <AnimatePresence initial={false}>
@@ -130,32 +159,32 @@ export const ScheduleEditorFields: React.FC<ScheduleEditorFieldsProps> = ({
             initial={{ opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: 'auto' }}
             exit={{ opacity: 0, height: 0 }}
-            transition={{ type: 'spring', stiffness: 320, damping: 28 }}
+            transition={{ type: 'spring', stiffness: 340, damping: 28 }}
           >
             <input
               type="text"
               className="glass-input"
-              placeholder="カテゴリー名"
+              placeholder="タグ名"
               value={newCatName}
               onChange={(e) => setNewCatName(e.target.value)}
             />
-            <div className="palette-swatches-row">
-              {PALETTES.map((pal) => (
-                <button
-                  key={pal.id}
-                  type="button"
-                  className={`palette-swatch-btn ${newCatPaletteId === pal.id ? 'selected' : ''}`}
-                  style={{
-                    background: `linear-gradient(135deg, ${pal.primary}, ${pal.secondary})`,
-                  }}
-                  onClick={() => {
-                    setNewCatPaletteId(pal.id);
-                    onPreviewPalette?.(pal);
-                  }}
-                  aria-label={pal.id}
-                />
-              ))}
-            </div>
+
+            <TagColorPicker
+              palettes={palettes}
+              selectedPaletteId={newCatPaletteId}
+              customColor={newCatCustomColor}
+              onSelectPreset={(pid) => {
+                setNewCatPaletteId(pid);
+                setNewCatCustomColor(undefined);
+              }}
+              onChangeCustomColor={(hex) => setNewCatCustomColor(hex)}
+              onUpdatePresetColor={(pid, hex) => {
+                onUpdatePresetColor?.(pid, hex);
+                setNewCatCustomColor(undefined);
+              }}
+              onResetPresets={onResetPresets}
+            />
+
             <div className="inline-editor-footer">
               <button
                 type="button"
@@ -166,12 +195,10 @@ export const ScheduleEditorFields: React.FC<ScheduleEditorFieldsProps> = ({
               </button>
               <button
                 type="button"
-                className="mini-action-btn"
+                className="mini-action-btn is-primary-subtle"
                 disabled={!newCatName.trim()}
                 onClick={handleCreateCategory}
                 style={{
-                  background: 'rgba(255,255,255,0.16)',
-                  borderColor: 'rgba(255,255,255,0.28)',
                   opacity: newCatName.trim() ? 1 : 0.4,
                 }}
               >

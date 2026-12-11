@@ -15,10 +15,9 @@ import {
   AppData,
   Category,
   ChecklistItem,
-  ColorPalette,
-  DEFAULT_PALETTE,
+  DEFAULT_PALETTES,
   ScheduleItem,
-  getPaletteById,
+  resolveCategoryColor,
 } from './types';
 import {
   formatDateKey,
@@ -102,7 +101,6 @@ export const App: React.FC = () => {
   const [activePatternId, setActivePatternId] = useState<string | null>(null);
   const [categoryFilterId, setCategoryFilterId] = useState<string>('all');
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
-  const [, setPreviewPalette] = useState<ColorPalette | null>(null);
 
   // Bottom sheets state
   const [addSheetOpen, setAddSheetOpen] = useState(false);
@@ -346,12 +344,17 @@ export const App: React.FC = () => {
     emitRipple(35, 86);
   };
 
-  // Category CRUD, Reorder & Visibility
-  const handleAddCategory = (name: string, paletteId: string): Category => {
+  // Tag / Category CRUD, Reorder, Visibility & Custom/Preset Colors
+  const handleAddCategory = (
+    name: string,
+    paletteId: string,
+    customColor?: string
+  ): Category => {
     const created: Category = {
       id: `cat-${generateId()}`,
       name,
       paletteId,
+      customColor,
       hidden: false,
     };
     setData((prev) => ({
@@ -388,6 +391,22 @@ export const App: React.FC = () => {
     if (categoryFilterId === categoryId) {
       setCategoryFilterId('all');
     }
+  };
+
+  const handleUpdatePresetColor = (paletteId: string, hex: string) => {
+    setData((prev) => ({
+      ...prev,
+      palettes: prev.palettes.map((p) =>
+        p.id === paletteId ? { ...p, primary: hex, secondary: hex } : p
+      ),
+    }));
+  };
+
+  const handleResetPresets = () => {
+    setData((prev) => ({
+      ...prev,
+      palettes: DEFAULT_PALETTES.map((p) => ({ ...p })),
+    }));
   };
 
   // Pattern CRUD & Apply
@@ -688,6 +707,7 @@ export const App: React.FC = () => {
                                   item={item}
                                   category={cat}
                                   categories={data.categories}
+                                  palettes={data.palettes}
                                   isSelected={selectedItemId === item.id}
                                   isActiveNow={isActiveNow}
                                   activeProgress={progress}
@@ -698,7 +718,11 @@ export const App: React.FC = () => {
                                   onUpdate={handleUpdateItem}
                                   onDelete={() => handleDeleteItem(item.id)}
                                   onAddCategory={handleAddCategory}
-                                  onPreviewPalette={setPreviewPalette}
+                                  onUpdatePresetColor={handleUpdatePresetColor}
+                                  onResetPresets={handleResetPresets}
+                                  onOpenTagManager={() =>
+                                    setCategorySheetOpen(true)
+                                  }
                                 />
                               </React.Fragment>
                             );
@@ -757,6 +781,7 @@ export const App: React.FC = () => {
                                       : undefined
                                   }
                                   categories={data.categories}
+                                  palettes={data.palettes}
                                   isSelected={selectedItemId === item.id}
                                   onSelect={() => setSelectedItemId(item.id)}
                                   onToggleComplete={() =>
@@ -767,7 +792,11 @@ export const App: React.FC = () => {
                                     handleDeleteChecklistItem(item.id)
                                   }
                                   onAddCategory={handleAddCategory}
-                                  onPreviewPalette={setPreviewPalette}
+                                  onUpdatePresetColor={handleUpdatePresetColor}
+                                  onResetPresets={handleResetPresets}
+                                  onOpenTagManager={() =>
+                                    setCategorySheetOpen(true)
+                                  }
                                 />
                               );
                             })}
@@ -802,6 +831,7 @@ export const App: React.FC = () => {
                                       : undefined
                                   }
                                   categories={data.categories}
+                                  palettes={data.palettes}
                                   isSelected={selectedItemId === item.id}
                                   onSelect={() => setSelectedItemId(item.id)}
                                   onToggleComplete={() =>
@@ -812,7 +842,11 @@ export const App: React.FC = () => {
                                     handleDeleteChecklistItem(item.id)
                                   }
                                   onAddCategory={handleAddCategory}
-                                  onPreviewPalette={setPreviewPalette}
+                                  onUpdatePresetColor={handleUpdatePresetColor}
+                                  onResetPresets={handleResetPresets}
+                                  onOpenTagManager={() =>
+                                    setCategorySheetOpen(true)
+                                  }
                                 />
                               );
                             })}
@@ -827,83 +861,98 @@ export const App: React.FC = () => {
 
           {/* Bottom Thumb Zone Controls */}
           <div className="thumb-zone-dock">
-            {/* Filter Pills Strip */}
-            <div className="category-strip">
-              {viewMode === 'checklist' ? (
-                <>
+            {/* Filter Pills Strip + Always-Visible Pinned Tag Edit Button */}
+            <div className="category-strip-row">
+              <div className="category-strip">
+                {viewMode === 'checklist' ? (
+                  <>
+                    <motion.button
+                      type="button"
+                      whileTap={{ scale: 0.93 }}
+                      className={`cat-filter-pill ${checklistStatusFilter === 'all' ? 'is-active-pill' : ''}`}
+                      onClick={() => setChecklistStatusFilter('all')}
+                    >
+                      すべて
+                    </motion.button>
+                    <motion.button
+                      type="button"
+                      whileTap={{ scale: 0.93 }}
+                      className={`cat-filter-pill ${checklistStatusFilter === 'todo' ? 'is-active-pill' : ''}`}
+                      onClick={() => setChecklistStatusFilter('todo')}
+                    >
+                      <span>未実施</span>
+                      <span className="num-font" style={{ opacity: 0.85 }}>
+                        {totalTodoCount}
+                      </span>
+                    </motion.button>
+                    <motion.button
+                      type="button"
+                      whileTap={{ scale: 0.93 }}
+                      className={`cat-filter-pill ${checklistStatusFilter === 'done' ? 'is-active-pill' : ''}`}
+                      onClick={() => setChecklistStatusFilter('done')}
+                    >
+                      <span>実施済</span>
+                      <span className="num-font" style={{ opacity: 0.75 }}>
+                        {totalDoneCount}
+                      </span>
+                    </motion.button>
+                    <span className="strip-divider" />
+                  </>
+                ) : (
                   <motion.button
                     type="button"
                     whileTap={{ scale: 0.93 }}
-                    className={`cat-filter-pill ${checklistStatusFilter === 'all' ? 'is-active-pill' : ''}`}
-                    onClick={() => setChecklistStatusFilter('all')}
+                    className={`cat-filter-pill ${categoryFilterId === 'all' ? 'is-active-pill' : ''}`}
+                    onClick={() => setCategoryFilterId('all')}
                   >
                     すべて
                   </motion.button>
-                  <motion.button
-                    type="button"
-                    whileTap={{ scale: 0.93 }}
-                    className={`cat-filter-pill ${checklistStatusFilter === 'todo' ? 'is-active-pill' : ''}`}
-                    onClick={() => setChecklistStatusFilter('todo')}
-                  >
-                    <span>未実施</span>
-                    <span className="num-font" style={{ opacity: 0.85 }}>
-                      {totalTodoCount}
-                    </span>
-                  </motion.button>
-                  <motion.button
-                    type="button"
-                    whileTap={{ scale: 0.93 }}
-                    className={`cat-filter-pill ${checklistStatusFilter === 'done' ? 'is-active-pill' : ''}`}
-                    onClick={() => setChecklistStatusFilter('done')}
-                  >
-                    <span>実施済</span>
-                    <span className="num-font" style={{ opacity: 0.75 }}>
-                      {totalDoneCount}
-                    </span>
-                  </motion.button>
-                  <span className="strip-divider" />
-                </>
-              ) : (
-                <motion.button
-                  type="button"
-                  whileTap={{ scale: 0.93 }}
-                  className={`cat-filter-pill ${categoryFilterId === 'all' ? 'is-active-pill' : ''}`}
-                  onClick={() => setCategoryFilterId('all')}
-                >
-                  すべて
-                </motion.button>
-              )}
+                )}
 
-              {visibleCategories.map((cat) => {
-                const pal = getPaletteById(cat.paletteId);
-                const active = categoryFilterId === cat.id;
-                return (
-                  <motion.button
-                    key={cat.id}
-                    type="button"
-                    whileTap={{ scale: 0.93 }}
-                    className={`cat-filter-pill ${active ? 'is-active-pill' : ''}`}
-                    onClick={() =>
-                      setCategoryFilterId((prev) =>
-                        prev === cat.id ? 'all' : cat.id
-                      )
-                    }
-                  >
-                    <span
-                      className="cat-dot"
-                      style={{ background: pal.primary }}
-                    />
-                    <span>{cat.name}</span>
-                  </motion.button>
-                );
-              })}
+                {visibleCategories.map((cat) => {
+                  const color = resolveCategoryColor(cat, data.palettes);
+                  const active = categoryFilterId === cat.id;
+                  return (
+                    <motion.button
+                      key={cat.id}
+                      layout
+                      transition={SPRING}
+                      type="button"
+                      whileTap={{ scale: 0.93 }}
+                      className={`cat-filter-pill ${active ? 'is-active-pill' : ''}`}
+                      onClick={() =>
+                        setCategoryFilterId((prev) =>
+                          prev === cat.id ? 'all' : cat.id
+                        )
+                      }
+                      style={
+                        active
+                          ? {
+                              borderColor: `${color}99`,
+                              boxShadow: `0 4px 14px ${color}24`,
+                            }
+                          : undefined
+                      }
+                    >
+                      <span
+                        className="cat-dot"
+                        style={{
+                          background: color,
+                          boxShadow: `0 0 6px ${color}80`,
+                        }}
+                      />
+                      <span>{cat.name}</span>
+                    </motion.button>
+                  );
+                })}
+              </div>
 
               <motion.button
                 type="button"
-                whileTap={{ scale: 0.93 }}
-                className="cat-filter-pill"
+                whileTap={{ scale: 0.92 }}
+                className="pinned-tag-edit-btn"
                 onClick={() => setCategorySheetOpen(true)}
-                aria-label="カテゴリー編集"
+                aria-label="タグ編集"
               >
                 <Tag size={13} />
                 <span>編集</span>
@@ -1079,29 +1128,32 @@ export const App: React.FC = () => {
           initialEndTime={defaultEnd}
           defaultCategoryId={defaultCategoryId}
           categories={data.categories}
-          accentPalette={DEFAULT_PALETTE}
+          palettes={data.palettes}
           onClose={() => setAddSheetOpen(false)}
           onSave={handleAddSchedule}
           onAddCategory={handleAddCategory}
-          onPreviewPalette={setPreviewPalette}
+          onUpdatePresetColor={handleUpdatePresetColor}
+          onResetPresets={handleResetPresets}
+          onOpenTagManager={() => setCategorySheetOpen(true)}
         />
 
         <AddChecklistSheet
           open={addChecklistSheetOpen}
           defaultCategoryId={defaultCategoryId}
           categories={data.categories}
-          accentPalette={DEFAULT_PALETTE}
+          palettes={data.palettes}
           onClose={() => setAddChecklistSheetOpen(false)}
           onSave={handleAddChecklist}
           onAddCategory={handleAddCategory}
-          onPreviewPalette={setPreviewPalette}
+          onUpdatePresetColor={handleUpdatePresetColor}
+          onResetPresets={handleResetPresets}
+          onOpenTagManager={() => setCategorySheetOpen(true)}
         />
 
         <PatternSheet
           open={patternSheetOpen}
           patterns={data.patterns}
           activePatternId={activePatternId}
-          accentPalette={DEFAULT_PALETTE}
           onClose={() => setPatternSheetOpen(false)}
           onApplyPatternToDate={handleApplyPatternToDate}
           onEditPattern={(id) => setActivePatternId(id)}
@@ -1113,20 +1165,20 @@ export const App: React.FC = () => {
         <CategorySheet
           open={categorySheetOpen}
           categories={data.categories}
-          accentPalette={DEFAULT_PALETTE}
+          palettes={data.palettes}
           onClose={() => setCategorySheetOpen(false)}
           onAddCategory={handleAddCategory}
           onUpdateCategory={handleUpdateCategory}
           onReorderCategories={handleReorderCategories}
           onDeleteCategory={handleDeleteCategory}
-          onPreviewPalette={setPreviewPalette}
+          onUpdatePresetColor={handleUpdatePresetColor}
+          onResetPresets={handleResetPresets}
         />
 
         <DateSheet
           open={dateSheetOpen}
           selectedDate={selectedDate}
           todayKey={todayKey}
-          accentPalette={DEFAULT_PALETTE}
           onClose={() => setDateSheetOpen(false)}
           onSelectDate={(dKey) => {
             setDateDirection(dKey >= selectedDate ? 1 : -1);

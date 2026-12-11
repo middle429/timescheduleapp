@@ -5,7 +5,7 @@ import {
   Category,
   ChecklistItem,
   ColorPalette,
-  getPaletteById,
+  resolveCategoryColor,
 } from '../types';
 import { ScheduleDraft, ScheduleEditorFields } from './ScheduleEditorFields';
 import { CheckNodeButton, GlassSheenSweep } from './MotionEffects';
@@ -14,13 +14,20 @@ interface ChecklistCardProps {
   item: ChecklistItem;
   category?: Category;
   categories: Category[];
+  palettes: ColorPalette[];
   isSelected: boolean;
   onSelect: () => void;
   onToggleComplete: () => void;
   onUpdate: (updated: ChecklistItem) => void;
   onDelete: () => void;
-  onAddCategory: (name: string, paletteId: string) => Category;
-  onPreviewPalette: (palette: ColorPalette) => void;
+  onAddCategory: (
+    name: string,
+    paletteId: string,
+    customColor?: string
+  ) => Category;
+  onUpdatePresetColor: (paletteId: string, hex: string) => void;
+  onResetPresets: () => void;
+  onOpenTagManager: () => void;
 }
 
 const SPRING = { type: 'spring' as const, stiffness: 360, damping: 29 };
@@ -29,13 +36,16 @@ export const ChecklistCard: React.FC<ChecklistCardProps> = ({
   item,
   category,
   categories,
+  palettes,
   isSelected,
   onSelect,
   onToggleComplete,
   onUpdate,
   onDelete,
   onAddCategory,
-  onPreviewPalette,
+  onUpdatePresetColor,
+  onResetPresets,
+  onOpenTagManager,
 }) => {
   const [isEditing, setIsEditing] = useState(false);
   const [sheenKey, setSheenKey] = useState(0);
@@ -49,7 +59,7 @@ export const ChecklistCard: React.FC<ChecklistCardProps> = ({
     memo: item.memo,
   });
 
-  const palette = getPaletteById(category?.paletteId);
+  const tagColor = resolveCategoryColor(category, palettes);
 
   useEffect(() => {
     if (prevCompleted.current !== item.completed) {
@@ -117,8 +127,8 @@ export const ChecklistCard: React.FC<ChecklistCardProps> = ({
         <div
           className="glass-card-accent-bar"
           style={{
-            background: category ? palette.primary : 'rgba(255, 255, 255, 0.35)',
-            opacity: item.completed ? 0.25 : 0.6,
+            background: category ? tagColor : 'rgba(255, 255, 255, 0.35)',
+            opacity: item.completed ? 0.28 : 0.82,
           }}
         />
 
@@ -133,9 +143,12 @@ export const ChecklistCard: React.FC<ChecklistCardProps> = ({
             <ScheduleEditorFields
               draft={draft}
               categories={categories}
+              palettes={palettes}
               onChange={setDraft}
               onAddCategory={onAddCategory}
-              onPreviewPalette={onPreviewPalette}
+              onUpdatePresetColor={onUpdatePresetColor}
+              onResetPresets={onResetPresets}
+              onOpenTagManager={onOpenTagManager}
               autoFocusTitle
               showTimeRange={false}
               titlePlaceholder="項目名"
@@ -176,10 +189,19 @@ export const ChecklistCard: React.FC<ChecklistCardProps> = ({
               </span>
 
               {category && (
-                <span className="card-category-pill">
+                <span
+                  className="card-category-pill"
+                  style={{
+                    borderColor: `${tagColor}40`,
+                    background: `${tagColor}12`,
+                  }}
+                >
                   <span
                     className="cat-mini-dot"
-                    style={{ background: palette.primary }}
+                    style={{
+                      background: tagColor,
+                      boxShadow: `0 0 6px ${tagColor}88`,
+                    }}
                   />
                   <span>{category.name}</span>
                 </span>

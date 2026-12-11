@@ -5,7 +5,7 @@ import {
   Category,
   ColorPalette,
   ScheduleItem,
-  getPaletteById,
+  resolveCategoryColor,
 } from '../types';
 import { ScheduleDraft, ScheduleEditorFields } from './ScheduleEditorFields';
 import { CheckNodeButton, GlassSheenSweep } from './MotionEffects';
@@ -14,15 +14,22 @@ interface TimelineCardProps {
   item: ScheduleItem;
   category?: Category;
   categories: Category[];
+  palettes: ColorPalette[];
   isSelected: boolean;
   isActiveNow: boolean;
-  activeProgress: number; // 0 to 1 when isActiveNow
+  activeProgress: number;
   onSelect: () => void;
   onToggleComplete: () => void;
   onUpdate: (updated: ScheduleItem) => void;
   onDelete: () => void;
-  onAddCategory: (name: string, paletteId: string) => Category;
-  onPreviewPalette: (palette: ColorPalette) => void;
+  onAddCategory: (
+    name: string,
+    paletteId: string,
+    customColor?: string
+  ) => Category;
+  onUpdatePresetColor: (paletteId: string, hex: string) => void;
+  onResetPresets: () => void;
+  onOpenTagManager: () => void;
 }
 
 const SPRING = { type: 'spring' as const, stiffness: 360, damping: 29 };
@@ -31,6 +38,7 @@ export const TimelineCard: React.FC<TimelineCardProps> = ({
   item,
   category,
   categories,
+  palettes,
   isSelected,
   isActiveNow,
   activeProgress,
@@ -39,7 +47,9 @@ export const TimelineCard: React.FC<TimelineCardProps> = ({
   onUpdate,
   onDelete,
   onAddCategory,
-  onPreviewPalette,
+  onUpdatePresetColor,
+  onResetPresets,
+  onOpenTagManager,
 }) => {
   const [isEditing, setIsEditing] = useState(false);
   const [sheenKey, setSheenKey] = useState(0);
@@ -53,7 +63,7 @@ export const TimelineCard: React.FC<TimelineCardProps> = ({
     memo: item.memo,
   });
 
-  const palette = getPaletteById(category?.paletteId);
+  const tagColor = resolveCategoryColor(category, palettes);
 
   useEffect(() => {
     if (prevCompleted.current !== item.completed) {
@@ -119,18 +129,15 @@ export const TimelineCard: React.FC<TimelineCardProps> = ({
         }}
         className={`glass-card ${item.completed && !isEditing ? 'is-completed' : ''} ${isActiveNow ? 'is-active-now' : ''} ${isSelected ? 'is-selected' : ''}`}
       >
-        {/* Specular Light Sweep on Interaction */}
         <GlassSheenSweep triggerKey={sheenKey} />
 
-        {/* Ongoing Schedule Orbiting Specular Rim */}
         {isActiveNow && <div className="active-border-beam" />}
 
-        {/* Subtle minimal left indicator */}
         <div
           className="glass-card-accent-bar"
           style={{
-            background: category ? palette.primary : 'rgba(255, 255, 255, 0.35)',
-            opacity: item.completed ? 0.3 : isActiveNow ? 0.95 : 0.6,
+            background: category ? tagColor : 'rgba(255, 255, 255, 0.35)',
+            opacity: item.completed ? 0.32 : isActiveNow ? 0.98 : 0.82,
           }}
         />
 
@@ -145,9 +152,12 @@ export const TimelineCard: React.FC<TimelineCardProps> = ({
             <ScheduleEditorFields
               draft={draft}
               categories={categories}
+              palettes={palettes}
               onChange={setDraft}
               onAddCategory={onAddCategory}
-              onPreviewPalette={onPreviewPalette}
+              onUpdatePresetColor={onUpdatePresetColor}
+              onResetPresets={onResetPresets}
+              onOpenTagManager={onOpenTagManager}
               autoFocusTitle
             />
 
@@ -195,10 +205,19 @@ export const TimelineCard: React.FC<TimelineCardProps> = ({
               </span>
 
               {category && (
-                <span className="card-category-pill">
+                <span
+                  className="card-category-pill"
+                  style={{
+                    borderColor: `${tagColor}40`,
+                    background: `${tagColor}12`,
+                  }}
+                >
                   <span
                     className="cat-mini-dot"
-                    style={{ background: palette.primary }}
+                    style={{
+                      background: tagColor,
+                      boxShadow: `0 0 6px ${tagColor}88`,
+                    }}
                   />
                   <span>{category.name}</span>
                 </span>

@@ -1,5 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence, Reorder, useDragControls } from 'framer-motion';
+import {
+  motion,
+  AnimatePresence,
+  Reorder,
+  useDragControls,
+} from 'framer-motion';
 import {
   Check,
   ChevronDown,
@@ -15,20 +20,21 @@ import {
 import {
   Category,
   ColorPalette,
-  PALETTES,
   SchedulePattern,
-  getPaletteById,
+  resolveCategoryColor,
 } from '../types';
 import { formatDisplayDate, shiftDateKey } from '../storage';
 import { ScheduleDraft, ScheduleEditorFields } from './ScheduleEditorFields';
+import { TagColorPicker } from './TagColorPicker';
 
-const SHEET_SPRING = { type: 'spring' as const, stiffness: 320, damping: 28 };
+const SHEET_SPRING = { type: 'spring' as const, stiffness: 340, damping: 29 };
 
 interface SheetShellProps {
   open: boolean;
   onClose: () => void;
   footer: React.ReactNode;
   children: React.ReactNode;
+  elevated?: boolean;
 }
 
 const SheetShell: React.FC<SheetShellProps> = ({
@@ -36,12 +42,14 @@ const SheetShell: React.FC<SheetShellProps> = ({
   onClose,
   footer,
   children,
+  elevated = false,
 }) => {
   return (
     <AnimatePresence>
       {open && (
         <motion.div
           className="sheet-backdrop"
+          style={{ zIndex: elevated ? 42 : 30 }}
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
@@ -57,7 +65,9 @@ const SheetShell: React.FC<SheetShellProps> = ({
             onClick={(e) => e.stopPropagation()}
           >
             <div className="sheet-grabber" />
-            <div className="sheet-body">{children}</div>
+            <motion.div layoutScroll className="sheet-body">
+              {children}
+            </motion.div>
             <div className="sheet-footer">{footer}</div>
           </motion.div>
         </motion.div>
@@ -73,11 +83,17 @@ interface AddScheduleSheetProps {
   initialEndTime: string;
   defaultCategoryId: string;
   categories: Category[];
-  accentPalette: ColorPalette;
+  palettes: ColorPalette[];
   onClose: () => void;
   onSave: (draft: ScheduleDraft) => void;
-  onAddCategory: (name: string, paletteId: string) => Category;
-  onPreviewPalette: (palette: ColorPalette) => void;
+  onAddCategory: (
+    name: string,
+    paletteId: string,
+    customColor?: string
+  ) => Category;
+  onUpdatePresetColor: (paletteId: string, hex: string) => void;
+  onResetPresets: () => void;
+  onOpenTagManager: () => void;
 }
 
 export const AddScheduleSheet: React.FC<AddScheduleSheetProps> = ({
@@ -86,10 +102,13 @@ export const AddScheduleSheet: React.FC<AddScheduleSheetProps> = ({
   initialEndTime,
   defaultCategoryId,
   categories,
+  palettes,
   onClose,
   onSave,
   onAddCategory,
-  onPreviewPalette,
+  onUpdatePresetColor,
+  onResetPresets,
+  onOpenTagManager,
 }) => {
   const [draft, setDraft] = useState<ScheduleDraft>({
     startTime: initialStartTime,
@@ -145,9 +164,12 @@ export const AddScheduleSheet: React.FC<AddScheduleSheetProps> = ({
       <ScheduleEditorFields
         draft={draft}
         categories={categories}
+        palettes={palettes}
         onChange={setDraft}
         onAddCategory={onAddCategory}
-        onPreviewPalette={onPreviewPalette}
+        onUpdatePresetColor={onUpdatePresetColor}
+        onResetPresets={onResetPresets}
+        onOpenTagManager={onOpenTagManager}
         autoFocusTitle
       />
     </SheetShell>
@@ -159,7 +181,6 @@ interface PatternSheetProps {
   open: boolean;
   patterns: SchedulePattern[];
   activePatternId: string | null;
-  accentPalette: ColorPalette;
   onClose: () => void;
   onApplyPatternToDate: (patternId: string) => void;
   onEditPattern: (patternId: string) => void;
@@ -310,48 +331,45 @@ export const PatternSheet: React.FC<PatternSheetProps> = ({
   );
 };
 
-/* 3. Category Manage Bottom Sheet */
+/* 3. Tag / Category Order & Color Manage Bottom Sheet */
 interface CategoryRowProps {
   cat: Category;
+  palettes: ColorPalette[];
   index: number;
   total: number;
   onMove: (delta: -1 | 1) => void;
   onUpdate: (updated: Category) => void;
   onDelete: () => void;
-  onPreviewPalette: (palette: ColorPalette) => void;
+  onUpdatePresetColor: (paletteId: string, hex: string) => void;
+  onResetPresets: () => void;
 }
 
 const CategoryRowItem: React.FC<CategoryRowProps> = ({
   cat,
+  palettes,
   index,
   total,
   onMove,
   onUpdate,
   onDelete,
-  onPreviewPalette,
+  onUpdatePresetColor,
+  onResetPresets,
 }) => {
   const dragControls = useDragControls();
   const [editing, setEditing] = useState(false);
   const [editName, setEditName] = useState(cat.name);
-  const [editPaletteId, setEditPaletteId] = useState(cat.paletteId);
 
-  const pal = getPaletteById(editing ? editPaletteId : cat.paletteId);
-
-  const openEdit = () => {
+  useEffect(() => {
     setEditName(cat.name);
-    setEditPaletteId(cat.paletteId);
-    setEditing(true);
-  };
+  }, [cat.name]);
 
-  const saveEdit = () => {
-    const trimmed = editName.trim();
-    if (!trimmed) return;
-    onUpdate({
-      ...cat,
-      name: trimmed,
-      paletteId: editPaletteId,
-    });
-    setEditing(false);
+  const tagColor = resolveCategoryColor(cat, palettes);
+
+  const toggleEdit = () => {
+    if (editing && editName.trim() && editName.trim() !== cat.name) {
+      onUpdate({ ...cat, name: editName.trim() });
+    }
+    setEditing((v) => !v);
   };
 
   return (
@@ -359,8 +377,13 @@ const CategoryRowItem: React.FC<CategoryRowProps> = ({
       value={cat}
       dragListener={false}
       dragControls={dragControls}
+      whileDrag={{
+        scale: 1.025,
+        boxShadow: '0 16px 38px rgba(0, 0, 0, 0.72)',
+        zIndex: 25,
+      }}
       transition={SHEET_SPRING}
-      className={`cat-manage-card ${cat.hidden ? 'is-hidden' : ''}`}
+      className={`cat-manage-card ${cat.hidden ? 'is-hidden' : ''} ${editing ? 'is-editing-card' : ''}`}
       style={{ listStyle: 'none' }}
     >
       <div className="cat-manage-top">
@@ -369,23 +392,32 @@ const CategoryRowItem: React.FC<CategoryRowProps> = ({
             type="button"
             className="cat-drag-handle"
             onPointerDown={(e) => dragControls.start(e)}
-            aria-label="並び替え"
+            aria-label="ドラッグで並び替え"
           >
             <GripVertical size={16} />
           </button>
 
-          <span
-            className="cat-dot"
+          <span className="cat-order-num num-font">{index + 1}</span>
+
+          <button
+            type="button"
+            className="cat-color-dot-btn"
+            onClick={toggleEdit}
+            aria-label="色を変更"
             style={{
-              width: 11,
-              height: 11,
-              background: `linear-gradient(135deg, ${pal.primary}, ${pal.secondary})`,
-              boxShadow: cat.hidden ? 'none' : `0 0 10px ${pal.primary}`,
-              opacity: cat.hidden ? 0.45 : 1,
+              background: tagColor,
+              boxShadow: cat.hidden ? 'none' : `0 0 10px ${tagColor}66`,
+              opacity: cat.hidden ? 0.42 : 1,
             }}
           />
 
-          <span className="cat-manage-name">{cat.name}</span>
+          <button
+            type="button"
+            className="cat-name-tap-btn"
+            onClick={toggleEdit}
+          >
+            <span className="cat-manage-name">{cat.name}</span>
+          </button>
 
           {cat.hidden && <span className="cat-hidden-badge">非表示</span>}
         </div>
@@ -396,9 +428,9 @@ const CategoryRowItem: React.FC<CategoryRowProps> = ({
             className="cat-icon-btn"
             disabled={index === 0}
             onClick={() => onMove(-1)}
-            aria-label="上へ"
+            aria-label="上へ移動"
           >
-            <ChevronUp size={15} />
+            <ChevronUp size={16} />
           </button>
 
           <button
@@ -406,9 +438,9 @@ const CategoryRowItem: React.FC<CategoryRowProps> = ({
             className="cat-icon-btn"
             disabled={index === total - 1}
             onClick={() => onMove(1)}
-            aria-label="下へ"
+            aria-label="下へ移動"
           >
-            <ChevronDown size={15} />
+            <ChevronDown size={16} />
           </button>
 
           <button
@@ -416,32 +448,15 @@ const CategoryRowItem: React.FC<CategoryRowProps> = ({
             className={`cat-icon-btn ${cat.hidden ? 'muted' : 'active-eye'}`}
             onClick={() => onUpdate({ ...cat, hidden: !cat.hidden })}
             aria-label={cat.hidden ? '表示する' : '非表示にする'}
-            style={
-              !cat.hidden
-                ? {
-                    color: pal.primary,
-                    borderColor: `${pal.primary}44`,
-                    background: `${pal.primary}14`,
-                  }
-                : undefined
-            }
           >
             {cat.hidden ? <EyeOff size={14} /> : <Eye size={14} />}
           </button>
 
           <button
             type="button"
-            className="cat-icon-btn"
-            onClick={() => (editing ? setEditing(false) : openEdit())}
+            className={`cat-icon-btn ${editing ? 'is-editing-btn' : ''}`}
+            onClick={toggleEdit}
             aria-label="編集"
-            style={
-              editing
-                ? {
-                    borderColor: 'rgba(255,255,255,0.4)',
-                    background: 'rgba(255,255,255,0.16)',
-                  }
-                : undefined
-            }
           >
             <Pencil size={13} />
           </button>
@@ -469,49 +484,59 @@ const CategoryRowItem: React.FC<CategoryRowProps> = ({
             <input
               type="text"
               className="glass-input"
-              placeholder="カテゴリー名"
+              placeholder="タグ名"
               value={editName}
-              autoFocus
-              onChange={(e) => setEditName(e.target.value)}
+              onChange={(e) => {
+                const val = e.target.value;
+                setEditName(val);
+                if (val.trim()) {
+                  onUpdate({ ...cat, name: val.trim() });
+                }
+              }}
+              onBlur={() => {
+                if (!editName.trim()) {
+                  setEditName(cat.name);
+                }
+              }}
             />
-            <div className="palette-swatches-row">
-              {PALETTES.map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  className={`palette-swatch-btn ${editPaletteId === p.id ? 'selected' : ''}`}
-                  style={{
-                    background: `linear-gradient(135deg, ${p.primary}, ${p.secondary})`,
-                  }}
-                  onClick={() => {
-                    setEditPaletteId(p.id);
-                    onPreviewPalette(p);
-                  }}
-                  aria-label={p.id}
-                />
-              ))}
-            </div>
+
+            <TagColorPicker
+              palettes={palettes}
+              selectedPaletteId={cat.paletteId}
+              customColor={cat.customColor}
+              onSelectPreset={(pid) => {
+                onUpdate({
+                  ...cat,
+                  paletteId: pid,
+                  customColor: undefined,
+                });
+              }}
+              onChangeCustomColor={(hex) => {
+                onUpdate({
+                  ...cat,
+                  customColor: hex,
+                });
+              }}
+              onUpdatePresetColor={(pid, hex) => {
+                onUpdatePresetColor(pid, hex);
+                onUpdate({
+                  ...cat,
+                  paletteId: pid,
+                  customColor: undefined,
+                });
+              }}
+              onResetPresets={onResetPresets}
+            />
+
             <div className="inline-editor-footer">
               <button
                 type="button"
-                className="sheet-btn-close"
-                style={{ height: 38, fontSize: '0.82rem' }}
-                onClick={() => setEditing(false)}
-              >
-                閉じる
-              </button>
-              <button
-                type="button"
                 className="sheet-btn-save"
-                style={{
-                  height: 38,
-                  fontSize: '0.82rem',
-                }}
-                disabled={!editName.trim()}
-                onClick={saveEdit}
+                style={{ height: 38, fontSize: '0.82rem', width: '100%' }}
+                onClick={toggleEdit}
               >
                 <Check size={14} strokeWidth={2.6} />
-                保存
+                完了
               </button>
             </div>
           </motion.div>
@@ -524,30 +549,43 @@ const CategoryRowItem: React.FC<CategoryRowProps> = ({
 interface CategorySheetProps {
   open: boolean;
   categories: Category[];
-  accentPalette: ColorPalette;
+  palettes: ColorPalette[];
   onClose: () => void;
-  onAddCategory: (name: string, paletteId: string) => Category;
+  onAddCategory: (
+    name: string,
+    paletteId: string,
+    customColor?: string
+  ) => Category;
   onUpdateCategory: (updated: Category) => void;
   onReorderCategories: (nextCategories: Category[]) => void;
   onDeleteCategory: (categoryId: string) => void;
-  onPreviewPalette: (palette: ColorPalette) => void;
+  onUpdatePresetColor: (paletteId: string, hex: string) => void;
+  onResetPresets: () => void;
 }
 
 export const CategorySheet: React.FC<CategorySheetProps> = ({
   open,
   categories,
+  palettes,
   onClose,
   onAddCategory,
   onUpdateCategory,
   onReorderCategories,
   onDeleteCategory,
-  onPreviewPalette,
+  onUpdatePresetColor,
+  onResetPresets,
 }) => {
   const [name, setName] = useState('');
-  const [paletteId, setPaletteId] = useState(PALETTES[0].id);
+  const [paletteId, setPaletteId] = useState(
+    palettes[0]?.id ?? 'acid-lime'
+  );
+  const [customColor, setCustomColor] = useState<string | undefined>(undefined);
 
   useEffect(() => {
-    if (open) setName('');
+    if (open) {
+      setName('');
+      setCustomColor(undefined);
+    }
   }, [open]);
 
   const handleMove = (index: number, delta: -1 | 1) => {
@@ -563,6 +601,7 @@ export const CategorySheet: React.FC<CategorySheetProps> = ({
     <SheetShell
       open={open}
       onClose={onClose}
+      elevated
       footer={
         <button type="button" className="sheet-btn-close" onClick={onClose}>
           <X size={17} />
@@ -582,12 +621,14 @@ export const CategorySheet: React.FC<CategorySheetProps> = ({
             <CategoryRowItem
               key={cat.id}
               cat={cat}
+              palettes={palettes}
               index={idx}
               total={categories.length}
               onMove={(delta) => handleMove(idx, delta)}
               onUpdate={onUpdateCategory}
               onDelete={() => onDeleteCategory(cat.id)}
-              onPreviewPalette={onPreviewPalette}
+              onUpdatePresetColor={onUpdatePresetColor}
+              onResetPresets={onResetPresets}
             />
           ))}
         </Reorder.Group>
@@ -597,27 +638,27 @@ export const CategorySheet: React.FC<CategorySheetProps> = ({
         <input
           type="text"
           className="glass-input"
-          placeholder="カテゴリー名"
+          placeholder="タグ名"
           value={name}
           onChange={(e) => setName(e.target.value)}
         />
-        <div className="palette-swatches-row">
-          {PALETTES.map((pal) => (
-            <button
-              key={pal.id}
-              type="button"
-              className={`palette-swatch-btn ${paletteId === pal.id ? 'selected' : ''}`}
-              style={{
-                background: `linear-gradient(135deg, ${pal.primary}, ${pal.secondary})`,
-              }}
-              onClick={() => {
-                setPaletteId(pal.id);
-                onPreviewPalette(pal);
-              }}
-              aria-label={pal.id}
-            />
-          ))}
-        </div>
+
+        <TagColorPicker
+          palettes={palettes}
+          selectedPaletteId={paletteId}
+          customColor={customColor}
+          onSelectPreset={(pid) => {
+            setPaletteId(pid);
+            setCustomColor(undefined);
+          }}
+          onChangeCustomColor={(hex) => setCustomColor(hex)}
+          onUpdatePresetColor={(pid, hex) => {
+            onUpdatePresetColor(pid, hex);
+            setCustomColor(undefined);
+          }}
+          onResetPresets={onResetPresets}
+        />
+
         <button
           type="button"
           className="sheet-btn-save"
@@ -630,8 +671,9 @@ export const CategorySheet: React.FC<CategorySheetProps> = ({
           onClick={() => {
             const trimmed = name.trim();
             if (!trimmed) return;
-            onAddCategory(trimmed, paletteId);
+            onAddCategory(trimmed, paletteId, customColor);
             setName('');
+            setCustomColor(undefined);
           }}
         >
           <Plus size={16} strokeWidth={2.5} />
@@ -647,7 +689,6 @@ interface DateSheetProps {
   open: boolean;
   selectedDate: string;
   todayKey: string;
-  accentPalette: ColorPalette;
   onClose: () => void;
   onSelectDate: (dateKey: string) => void;
 }
@@ -735,7 +776,10 @@ export const DateSheet: React.FC<DateSheetProps> = ({
               >
                 {disp.weekday}
               </span>
-              <span className="num-font" style={{ fontSize: '0.88rem', fontWeight: 700 }}>
+              <span
+                className="num-font"
+                style={{ fontSize: '0.88rem', fontWeight: 700 }}
+              >
                 {disp.monthDay.split('.')[1]}
               </span>
             </motion.button>
@@ -763,21 +807,30 @@ interface AddChecklistSheetProps {
   open: boolean;
   defaultCategoryId: string;
   categories: Category[];
-  accentPalette: ColorPalette;
+  palettes: ColorPalette[];
   onClose: () => void;
   onSave: (draft: { title: string; categoryId: string; memo: string }) => void;
-  onAddCategory: (name: string, paletteId: string) => Category;
-  onPreviewPalette: (palette: ColorPalette) => void;
+  onAddCategory: (
+    name: string,
+    paletteId: string,
+    customColor?: string
+  ) => Category;
+  onUpdatePresetColor: (paletteId: string, hex: string) => void;
+  onResetPresets: () => void;
+  onOpenTagManager: () => void;
 }
 
 export const AddChecklistSheet: React.FC<AddChecklistSheetProps> = ({
   open,
   defaultCategoryId,
   categories,
+  palettes,
   onClose,
   onSave,
   onAddCategory,
-  onPreviewPalette,
+  onUpdatePresetColor,
+  onResetPresets,
+  onOpenTagManager,
 }) => {
   const [draft, setDraft] = useState<ScheduleDraft>({
     startTime: '09:00',
@@ -834,9 +887,12 @@ export const AddChecklistSheet: React.FC<AddChecklistSheetProps> = ({
       <ScheduleEditorFields
         draft={draft}
         categories={categories}
+        palettes={palettes}
         onChange={setDraft}
         onAddCategory={onAddCategory}
-        onPreviewPalette={onPreviewPalette}
+        onUpdatePresetColor={onUpdatePresetColor}
+        onResetPresets={onResetPresets}
+        onOpenTagManager={onOpenTagManager}
         autoFocusTitle
         showTimeRange={false}
         titlePlaceholder="項目名"
