@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import {
   motion,
-  AnimatePresence,
   Reorder,
   useDragControls,
 } from 'framer-motion';
@@ -44,35 +43,30 @@ export const SheetShell: React.FC<SheetShellProps> = ({
   children,
   elevated = false,
 }) => {
+  if (!open) return null;
   return (
-    <AnimatePresence>
-      {open && (
-        <motion.div
-          className="sheet-backdrop"
-          style={{ zIndex: elevated ? 42 : 30 }}
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.2 }}
-          onClick={onClose}
-        >
-          <motion.div
-            className="bottom-sheet"
-            initial={{ y: '100%' }}
-            animate={{ y: 0 }}
-            exit={{ y: '100%' }}
-            transition={SHEET_SPRING}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="sheet-grabber" />
-            <motion.div layoutScroll className="sheet-body">
-              {children}
-            </motion.div>
-            <div className="sheet-footer">{footer}</div>
-          </motion.div>
+    <motion.div
+      className="sheet-backdrop"
+      style={{ zIndex: elevated ? 42 : 30 }}
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: 0.18 }}
+      onClick={onClose}
+    >
+      <motion.div
+        className="bottom-sheet"
+        initial={{ y: '100%' }}
+        animate={{ y: 0 }}
+        transition={SHEET_SPRING}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="sheet-grabber" />
+        <motion.div layoutScroll className="sheet-body">
+          {children}
         </motion.div>
-      )}
-    </AnimatePresence>
+        <div className="sheet-footer">{footer}</div>
+      </motion.div>
+    </motion.div>
   );
 };
 
@@ -472,76 +466,73 @@ const CategoryRowItem: React.FC<CategoryRowProps> = ({
         </div>
       </div>
 
-      <AnimatePresence initial={false}>
-        {editing && (
-          <motion.div
-            className="cat-inline-edit-panel"
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: 'auto' }}
-            exit={{ opacity: 0, height: 0 }}
-            transition={SHEET_SPRING}
-          >
-            <input
-              type="text"
-              className="glass-input"
-              placeholder="タグ名"
-              value={editName}
-              onChange={(e) => {
-                const val = e.target.value;
-                setEditName(val);
-                if (val.trim()) {
-                  onUpdate({ ...cat, name: val.trim() });
-                }
-              }}
-              onBlur={() => {
-                if (!editName.trim()) {
-                  setEditName(cat.name);
-                }
-              }}
-            />
+      {editing && (
+        <motion.div
+          className="cat-inline-edit-panel"
+          initial={{ opacity: 0, y: -4 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.18 }}
+        >
+          <input
+            type="text"
+            className="glass-input"
+            placeholder="タグ名"
+            value={editName}
+            onChange={(e) => {
+              const val = e.target.value;
+              setEditName(val);
+              if (val.trim()) {
+                onUpdate({ ...cat, name: val.trim() });
+              }
+            }}
+            onBlur={() => {
+              if (!editName.trim()) {
+                setEditName(cat.name);
+              }
+            }}
+          />
 
-            <TagColorPicker
-              palettes={palettes}
-              selectedPaletteId={cat.paletteId}
-              customColor={cat.customColor}
-              onSelectPreset={(pid) => {
-                onUpdate({
-                  ...cat,
-                  paletteId: pid,
-                  customColor: undefined,
-                });
-              }}
-              onChangeCustomColor={(hex) => {
-                onUpdate({
-                  ...cat,
-                  customColor: hex,
-                });
-              }}
-              onUpdatePresetColor={(pid, hex) => {
-                onUpdatePresetColor(pid, hex);
-                onUpdate({
-                  ...cat,
-                  paletteId: pid,
-                  customColor: undefined,
-                });
-              }}
-              onResetPresets={onResetPresets}
-            />
+          <TagColorPicker
+            palettes={palettes}
+            selectedPaletteId={cat.paletteId}
+            customColor={cat.customColor}
+            onSelectPreset={(pid) => {
+              onUpdate({
+                ...cat,
+                paletteId: pid,
+                customColor: undefined,
+              });
+            }}
+            onChangeCustomColor={(hex) => {
+              onUpdate({
+                ...cat,
+                customColor: hex,
+              });
+            }}
+            onUpdatePresetColor={(pid, hex) => {
+              onUpdatePresetColor(pid, hex);
+              onUpdate({
+                ...cat,
+                paletteId: pid,
+                customColor: undefined,
+              });
+            }}
+            onResetPresets={onResetPresets}
+          />
 
-            <div className="inline-editor-footer">
-              <button
-                type="button"
-                className="sheet-btn-save"
-                style={{ height: 38, fontSize: '0.82rem', width: '100%' }}
-                onClick={toggleEdit}
-              >
-                <Check size={14} strokeWidth={2.6} />
-                完了
-              </button>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+          <div className="inline-editor-footer">
+            <button
+              type="button"
+              className="sheet-btn-save"
+              style={{ height: 38, fontSize: '0.82rem', width: '100%' }}
+              onClick={toggleEdit}
+            >
+              <Check size={14} strokeWidth={2.6} />
+              完了
+            </button>
+          </div>
+        </motion.div>
+      )}
     </Reorder.Item>
   );
 };

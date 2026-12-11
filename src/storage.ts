@@ -293,7 +293,14 @@ export function loadAppData(): AppData {
           : {},
       patterns: Array.isArray(parsed.patterns) ? parsed.patterns : [],
       checklistItems: Array.isArray(parsed.checklistItems)
-        ? parsed.checklistItems
+        ? parsed.checklistItems.map((c) => ({
+            id: c.id || `chk-${generateId()}`,
+            title: c.title || '',
+            categoryId: c.categoryId || '',
+            memo: c.memo ?? '',
+            completed: Boolean(c.completed),
+            createdAt: typeof c.createdAt === 'number' ? c.createdAt : Date.now(),
+          }))
         : [],
       goalDomains,
     };

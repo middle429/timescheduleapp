@@ -102,10 +102,9 @@ export const TimelineCard: React.FC<TimelineCardProps> = ({
 
   return (
     <motion.div
-      layout
-      initial={{ opacity: 0, y: 18, scale: 0.96, filter: 'blur(4px)' }}
-      animate={{ opacity: 1, y: 0, scale: 1, filter: 'blur(0px)' }}
-      exit={{ opacity: 0, scale: 0.94, y: -10, filter: 'blur(4px)' }}
+      layout="position"
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
       transition={SPRING}
       className="timeline-item-row"
     >
@@ -239,7 +238,9 @@ export const TimelineCard: React.FC<TimelineCardProps> = ({
               </span>
             </div>
 
-            {item.memo.length > 0 && <div className="card-memo">{item.memo}</div>}
+            {(item.memo || '').length > 0 && (
+              <div className="card-memo">{item.memo}</div>
+            )}
 
             <div className="card-actions-row">
               <motion.button

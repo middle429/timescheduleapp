@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { ArrowUpDown, Plus, Check } from 'lucide-react';
 import {
   Category,
@@ -152,63 +152,60 @@ export const ScheduleEditorFields: React.FC<ScheduleEditorFieldsProps> = ({
         )}
       </div>
 
-      <AnimatePresence initial={false}>
-        {addingCat && (
-          <motion.div
-            className="inline-new-cat-box"
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: 'auto' }}
-            exit={{ opacity: 0, height: 0 }}
-            transition={{ type: 'spring', stiffness: 340, damping: 28 }}
-          >
-            <input
-              type="text"
-              className="glass-input"
-              placeholder="タグ名"
-              value={newCatName}
-              onChange={(e) => setNewCatName(e.target.value)}
-            />
+      {addingCat && (
+        <motion.div
+          className="inline-new-cat-box"
+          initial={{ opacity: 0, y: -4 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.18 }}
+        >
+          <input
+            type="text"
+            className="glass-input"
+            placeholder="タグ名"
+            value={newCatName}
+            onChange={(e) => setNewCatName(e.target.value)}
+          />
 
-            <TagColorPicker
-              palettes={palettes}
-              selectedPaletteId={newCatPaletteId}
-              customColor={newCatCustomColor}
-              onSelectPreset={(pid) => {
-                setNewCatPaletteId(pid);
-                setNewCatCustomColor(undefined);
-              }}
-              onChangeCustomColor={(hex) => setNewCatCustomColor(hex)}
-              onUpdatePresetColor={(pid, hex) => {
-                onUpdatePresetColor?.(pid, hex);
-                setNewCatCustomColor(undefined);
-              }}
-              onResetPresets={onResetPresets}
-            />
+          <TagColorPicker
+            palettes={palettes}
+            selectedPaletteId={newCatPaletteId}
+            customColor={newCatCustomColor}
+            onSelectPreset={(pid) => {
+              setNewCatPaletteId(pid);
+              setNewCatCustomColor(undefined);
+            }}
+            onChangeCustomColor={(hex) => setNewCatCustomColor(hex)}
+            onUpdatePresetColor={(pid, hex) => {
+              onUpdatePresetColor?.(pid, hex);
+              setNewCatCustomColor(undefined);
+            }}
+            onResetPresets={onResetPresets}
+          />
 
-            <div className="inline-editor-footer">
-              <button
-                type="button"
-                className="mini-action-btn"
-                onClick={() => setAddingCat(false)}
-              >
-                戻る
-              </button>
-              <button
-                type="button"
-                className="mini-action-btn is-primary-subtle"
-                disabled={!newCatName.trim()}
-                onClick={handleCreateCategory}
-                style={{
-                  opacity: newCatName.trim() ? 1 : 0.4,
-                }}
-              >
-                <Check size={13} />
-                追加
-              </button>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+          <div className="inline-editor-footer">
+            <button
+              type="button"
+              className="mini-action-btn"
+              onClick={() => setAddingCat(false)}
+            >
+              戻る
+            </button>
+            <button
+              type="button"
+              className="mini-action-btn is-primary-subtle"
+              disabled={!newCatName.trim()}
+              onClick={handleCreateCategory}
+              style={{
+                opacity: newCatName.trim() ? 1 : 0.4,
+              }}
+            >
+              <Check size={13} />
+              追加
+            </button>
+          </div>
+        </motion.div>
+      )}
 
       <textarea
         className="glass-textarea"

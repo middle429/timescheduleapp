@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { AnimatePresence, LayoutGroup, motion } from 'framer-motion';
+import { LayoutGroup, motion } from 'framer-motion';
 import {
   Check,
   ChevronDown,
@@ -69,32 +69,30 @@ export const GoalDomainListView: React.FC<GoalDomainListViewProps> = ({
   return (
     <LayoutGroup id="goal-domains-list">
       <div className="timeline-list">
-        <AnimatePresence initial={false}>
-          {domains.map((domain, idx) => {
-            const domainColor = resolveCategoryColor(domain, palettes);
-            const activeItems = domain.reflections.filter(
-              (r) => r.status === 'active'
-            );
-            const latestItem = activeItems[0];
+        {domains.map((domain, idx) => {
+          const domainColor = resolveCategoryColor(domain, palettes);
+          const activeItems = domain.reflections.filter(
+            (r) => r.status === 'active'
+          );
+          const latestItem = activeItems[0];
 
-            return (
-              <motion.div
-                key={domain.id}
-                layout
-                initial={{ opacity: 0, y: 16, scale: 0.97, filter: 'blur(4px)' }}
-                animate={{ opacity: 1, y: 0, scale: 1, filter: 'blur(0px)' }}
-                exit={{ opacity: 0, scale: 0.94, y: -10, filter: 'blur(4px)' }}
-                transition={SPRING}
-                whileTap={{ scale: 0.985 }}
-                onClick={() => {
-                  setSheenMap((m) => ({
-                    ...m,
-                    [domain.id]: (m[domain.id] ?? 0) + 1,
-                  }));
-                  onSelectDomain(domain.id);
-                }}
-                className="glass-card goal-domain-card"
-              >
+          return (
+            <motion.div
+              key={domain.id}
+              layout="position"
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={SPRING}
+              whileTap={{ scale: 0.985 }}
+              onClick={() => {
+                setSheenMap((m) => ({
+                  ...m,
+                  [domain.id]: (m[domain.id] ?? 0) + 1,
+                }));
+                onSelectDomain(domain.id);
+              }}
+              className="glass-card goal-domain-card"
+            >
                 <GlassSheenSweep triggerKey={sheenMap[domain.id] ?? 0} />
 
                 <div
@@ -181,7 +179,7 @@ export const GoalDomainListView: React.FC<GoalDomainListViewProps> = ({
                   </div>
                 </div>
 
-                {domain.goal.length > 0 && (
+                {(domain.goal || '').length > 0 && (
                   <div className="goal-domain-statement">{domain.goal}</div>
                 )}
 
@@ -201,7 +199,6 @@ export const GoalDomainListView: React.FC<GoalDomainListViewProps> = ({
               </motion.div>
             );
           })}
-        </AnimatePresence>
       </div>
     </LayoutGroup>
   );
@@ -267,10 +264,9 @@ const ReflectionCard: React.FC<ReflectionCardProps> = ({
 
   return (
     <motion.div
-      layout
-      initial={{ opacity: 0, y: 14, scale: 0.97, filter: 'blur(4px)' }}
-      animate={{ opacity: 1, y: 0, scale: 1, filter: 'blur(0px)' }}
-      exit={{ opacity: 0, scale: 0.94, y: -8, filter: 'blur(4px)' }}
+      layout="position"
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
       transition={SPRING}
       className="timeline-item-row"
     >
@@ -732,147 +728,117 @@ export const GoalDomainDetailView: React.FC<GoalDomainDetailViewProps> = ({
       </div>
 
       {/* Sub-Tab Content */}
-      <AnimatePresence mode="wait" initial={false}>
-        {subTab === 'briefing' && (
-          <motion.div
-            key={`briefing-${selectedSubCategory}`}
-            initial={{ opacity: 0, y: 10, filter: 'blur(4px)' }}
-            animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-            exit={{ opacity: 0, y: -8, filter: 'blur(4px)' }}
-            transition={{ duration: 0.22, ease: 'easeOut' }}
-            style={{ display: 'flex', flexDirection: 'column', gap: 14 }}
-          >
-            {/* 前回の復習 */}
-            {lastSession &&
-              (lastSessionItems.length > 0 ||
-                (selectedSubCategory === 'ALL' && lastSession.note)) && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  <div className="checklist-section-divider" style={{ marginTop: 2 }}>
-                    <span>前回の復習</span>
-                    <span className="num-font" style={{ opacity: 0.75 }}>
-                      {lastSession.date}
-                    </span>
-                  </div>
+      {subTab === 'briefing' && (
+        <motion.div
+          key={`briefing-${selectedSubCategory}`}
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.2, ease: 'easeOut' }}
+          style={{ display: 'flex', flexDirection: 'column', gap: 14 }}
+        >
+          {/* 前回の復習 */}
+          {lastSession &&
+            (lastSessionItems.length > 0 ||
+              (selectedSubCategory === 'ALL' && lastSession.note)) && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <div className="checklist-section-divider" style={{ marginTop: 2 }}>
+                  <span>前回の復習</span>
+                  <span className="num-font" style={{ opacity: 0.75 }}>
+                    {lastSession.date}
+                  </span>
+                </div>
 
-                  <div className="glass-card" style={{ cursor: 'default' }}>
-                    <div
-                      className="glass-card-accent-bar"
-                      style={{ background: domainColor, opacity: 0.65 }}
-                    />
+                <div className="glass-card" style={{ cursor: 'default' }}>
+                  <div
+                    className="glass-card-accent-bar"
+                    style={{ background: domainColor, opacity: 0.65 }}
+                  />
 
-                    {selectedSubCategory === 'ALL' &&
-                      lastSession.note.length > 0 && (
-                        <div
-                          className="card-memo"
-                          style={{
-                            marginTop: 0,
-                            marginBottom: lastSessionItems.length > 0 ? 10 : 0,
-                          }}
-                        >
-                          {lastSession.note}
-                        </div>
-                      )}
-
-                    {lastSessionItems.length > 0 && (
+                  {selectedSubCategory === 'ALL' &&
+                    (lastSession.note || '').length > 0 && (
                       <div
+                        className="card-memo"
                         style={{
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: 8,
+                          marginTop: 0,
+                          marginBottom: lastSessionItems.length > 0 ? 10 : 0,
                         }}
                       >
-                        {lastSessionItems.map((it) => (
-                          <div
-                            key={it.id}
-                            className="goal-latest-preview"
-                            style={{
-                              marginTop: 0,
-                              borderLeftColor: domainColor,
-                            }}
-                          >
-                            {it.category && (
-                              <span className="goal-subcat-mini">
-                                {it.category}
-                              </span>
-                            )}
-                            <div
-                              style={{
-                                fontSize: '0.88rem',
-                                lineHeight: 1.55,
-                                whiteSpace: 'pre-wrap',
-                                wordBreak: 'break-word',
-                                color: 'var(--text-primary)',
-                              }}
-                            >
-                              {it.text}
-                            </div>
-                          </div>
-                        ))}
+                        {lastSession.note}
                       </div>
                     )}
-                  </div>
-                </div>
-              )}
 
-            {/* 振り返り一覧 */}
-            {activeItems.length > 0 ? (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <div className="checklist-section-divider" style={{ marginTop: 2 }}>
-                  <span>振り返り一覧</span>
-                  <span className="num-font">{activeItems.length}</span>
-                </div>
-
-                <LayoutGroup id="goal-active-reflections">
-                  <div className="timeline-list">
-                    <div className="timeline-spine" />
-                    <AnimatePresence initial={false}>
-                      {activeItems.map((item) => (
-                        <ReflectionCard
-                          key={item.id}
-                          item={item}
-                          sessionDate={sessionDateMap.get(item.sessionId)}
-                          domainColor={domainColor}
-                          subCategories={domain.categories}
-                          onToggleMastered={() => onToggleMastered(item.id)}
-                          onUpdate={(txt, cat) =>
-                            onUpdateItem(item.id, txt, cat)
-                          }
-                          onDelete={() => onDeleteItem(item.id)}
-                          onAddSubCategory={onAddSubCategory}
-                        />
+                  {lastSessionItems.length > 0 && (
+                    <div
+                      style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 8,
+                      }}
+                    >
+                      {lastSessionItems.map((it) => (
+                        <div
+                          key={it.id}
+                          className="goal-latest-preview"
+                          style={{
+                            marginTop: 0,
+                            borderLeftColor: domainColor,
+                          }}
+                        >
+                          {it.category && (
+                            <span className="goal-subcat-mini">
+                              {it.category}
+                            </span>
+                          )}
+                          <div
+                            style={{
+                              fontSize: '0.88rem',
+                              lineHeight: 1.55,
+                              whiteSpace: 'pre-wrap',
+                              wordBreak: 'break-word',
+                              color: 'var(--text-primary)',
+                            }}
+                          >
+                            {it.text}
+                          </div>
+                        </div>
                       ))}
-                    </AnimatePresence>
-                  </div>
-                </LayoutGroup>
-              </div>
-            ) : (
-              !lastSession && (
-                <div className="empty-slot-placeholder" style={{ marginTop: 18 }}>
-                  <motion.button
-                    type="button"
-                    whileTap={{ scale: 0.94 }}
-                    className="empty-add-trigger"
-                    onClick={onOpenLogSheet}
-                  >
-                    <Plus size={18} />
-                    記録する
-                  </motion.button>
+                    </div>
+                  )}
                 </div>
-              )
+              </div>
             )}
-          </motion.div>
-        )}
 
-        {subTab === 'timeline' && (
-          <motion.div
-            key={`timeline-${selectedSubCategory}`}
-            initial={{ opacity: 0, y: 10, filter: 'blur(4px)' }}
-            animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-            exit={{ opacity: 0, y: -8, filter: 'blur(4px)' }}
-            transition={{ duration: 0.22, ease: 'easeOut' }}
-            style={{ display: 'flex', flexDirection: 'column', gap: 12 }}
-          >
-            {filteredSessions.length === 0 ? (
+          {/* 振り返り一覧 */}
+          {activeItems.length > 0 ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div className="checklist-section-divider" style={{ marginTop: 2 }}>
+                <span>振り返り一覧</span>
+                <span className="num-font">{activeItems.length}</span>
+              </div>
+
+              <LayoutGroup id="goal-active-reflections">
+                <div className="timeline-list">
+                  <div className="timeline-spine" />
+                  {activeItems.map((item) => (
+                    <ReflectionCard
+                      key={item.id}
+                      item={item}
+                      sessionDate={sessionDateMap.get(item.sessionId)}
+                      domainColor={domainColor}
+                      subCategories={domain.categories}
+                      onToggleMastered={() => onToggleMastered(item.id)}
+                      onUpdate={(txt, cat) =>
+                        onUpdateItem(item.id, txt, cat)
+                      }
+                      onDelete={() => onDeleteItem(item.id)}
+                      onAddSubCategory={onAddSubCategory}
+                    />
+                  ))}
+                </div>
+              </LayoutGroup>
+            </div>
+          ) : (
+            !lastSession && (
               <div className="empty-slot-placeholder" style={{ marginTop: 18 }}>
                 <motion.button
                   type="button"
@@ -884,150 +850,171 @@ export const GoalDomainDetailView: React.FC<GoalDomainDetailViewProps> = ({
                   記録する
                 </motion.button>
               </div>
-            ) : (
-              filteredSessions.map((ses) => {
-                const sesItems = domain.reflections.filter(
-                  (r) =>
-                    r.sessionId === ses.id && matchesCategory(r.category)
-                );
-                return (
+            )
+          )}
+        </motion.div>
+      )}
+
+      {subTab === 'timeline' && (
+        <motion.div
+          key={`timeline-${selectedSubCategory}`}
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.2, ease: 'easeOut' }}
+          style={{ display: 'flex', flexDirection: 'column', gap: 12 }}
+        >
+          {filteredSessions.length === 0 ? (
+            <div className="empty-slot-placeholder" style={{ marginTop: 18 }}>
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.94 }}
+                className="empty-add-trigger"
+                onClick={onOpenLogSheet}
+              >
+                <Plus size={18} />
+                記録する
+              </motion.button>
+            </div>
+          ) : (
+            filteredSessions.map((ses) => {
+              const sesItems = domain.reflections.filter(
+                (r) =>
+                  r.sessionId === ses.id && matchesCategory(r.category)
+              );
+              return (
+                <div
+                  key={ses.id}
+                  className="glass-card"
+                  style={{ cursor: 'default' }}
+                >
                   <div
-                    key={ses.id}
-                    className="glass-card"
-                    style={{ cursor: 'default' }}
-                  >
-                    <div
-                      className="glass-card-accent-bar"
-                      style={{ background: domainColor, opacity: 0.55 }}
-                    />
-                    <div className="card-top-meta">
-                      <span className="card-time-range num-font">
-                        {ses.date}
-                      </span>
-                      {selectedSubCategory === 'ALL' && (
-                        <button
-                          type="button"
-                          className="mini-action-btn danger"
-                          onClick={() => onDeleteSession(ses.id)}
-                        >
-                          <Trash2 size={13} />
-                          削除
-                        </button>
-                      )}
-                    </div>
-
-                    {selectedSubCategory === 'ALL' && ses.note.length > 0 && (
-                      <div
-                        className="card-memo"
-                        style={{
-                          marginTop: 2,
-                          marginBottom: sesItems.length > 0 ? 10 : 0,
-                        }}
+                    className="glass-card-accent-bar"
+                    style={{ background: domainColor, opacity: 0.55 }}
+                  />
+                  <div className="card-top-meta">
+                    <span className="card-time-range num-font">
+                      {ses.date}
+                    </span>
+                    {selectedSubCategory === 'ALL' && (
+                      <button
+                        type="button"
+                        className="mini-action-btn danger"
+                        onClick={() => onDeleteSession(ses.id)}
                       >
-                        {ses.note}
-                      </div>
-                    )}
-
-                    {sesItems.length > 0 && (
-                      <div
-                        style={{
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: 8,
-                        }}
-                      >
-                        {sesItems.map((it) => (
-                          <div
-                            key={it.id}
-                            className="goal-latest-preview"
-                            style={{
-                              marginTop: 0,
-                              borderLeftColor: domainColor,
-                              opacity: it.status === 'mastered' ? 0.58 : 1,
-                            }}
-                          >
-                            <div
-                              style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: 6,
-                                marginBottom: it.category || it.status === 'mastered' ? 4 : 0,
-                              }}
-                            >
-                              {it.category && (
-                                <span
-                                  className="goal-subcat-mini"
-                                  style={{ marginBottom: 0 }}
-                                >
-                                  {it.category}
-                                </span>
-                              )}
-                              {it.status === 'mastered' && (
-                                <span
-                                  className="checklist-status-tag done"
-                                  style={{ fontSize: '0.66rem', padding: '1px 7px' }}
-                                >
-                                  完了
-                                </span>
-                              )}
-                            </div>
-                            <div
-                              style={{
-                                fontSize: '0.88rem',
-                                lineHeight: 1.55,
-                                whiteSpace: 'pre-wrap',
-                                wordBreak: 'break-word',
-                                color: 'var(--text-primary)',
-                              }}
-                            >
-                              {it.text}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
+                        <Trash2 size={13} />
+                        削除
+                      </button>
                     )}
                   </div>
-                );
-              })
-            )}
-          </motion.div>
-        )}
 
-        {subTab === 'mastered' && (
-          <motion.div
-            key={`mastered-${selectedSubCategory}`}
-            initial={{ opacity: 0, y: 10, filter: 'blur(4px)' }}
-            animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-            exit={{ opacity: 0, y: -8, filter: 'blur(4px)' }}
-            transition={{ duration: 0.22, ease: 'easeOut' }}
-          >
-            {masteredItems.length > 0 && (
-              <LayoutGroup id="goal-mastered-reflections">
-                <div className="timeline-list">
-                  <div className="timeline-spine" />
-                  <AnimatePresence initial={false}>
-                    {masteredItems.map((item) => (
-                      <ReflectionCard
-                        key={item.id}
-                        item={item}
-                        sessionDate={sessionDateMap.get(item.sessionId)}
-                        domainColor={domainColor}
-                        subCategories={domain.categories}
-                        onToggleMastered={() => onToggleMastered(item.id)}
-                        onUpdate={(txt, cat) =>
-                          onUpdateItem(item.id, txt, cat)
-                        }
-                        onDelete={() => onDeleteItem(item.id)}
-                        onAddSubCategory={onAddSubCategory}
-                      />
-                    ))}
-                  </AnimatePresence>
+                  {selectedSubCategory === 'ALL' && (ses.note || '').length > 0 && (
+                    <div
+                      className="card-memo"
+                      style={{
+                        marginTop: 2,
+                        marginBottom: sesItems.length > 0 ? 10 : 0,
+                      }}
+                    >
+                      {ses.note}
+                    </div>
+                  )}
+
+                  {sesItems.length > 0 && (
+                    <div
+                      style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 8,
+                      }}
+                    >
+                      {sesItems.map((it) => (
+                        <div
+                          key={it.id}
+                          className="goal-latest-preview"
+                          style={{
+                            marginTop: 0,
+                            borderLeftColor: domainColor,
+                            opacity: it.status === 'mastered' ? 0.58 : 1,
+                          }}
+                        >
+                          <div
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: 6,
+                              marginBottom: it.category || it.status === 'mastered' ? 4 : 0,
+                            }}
+                          >
+                            {it.category && (
+                              <span
+                                className="goal-subcat-mini"
+                                style={{ marginBottom: 0 }}
+                              >
+                                {it.category}
+                              </span>
+                            )}
+                            {it.status === 'mastered' && (
+                              <span
+                                className="checklist-status-tag done"
+                                style={{ fontSize: '0.66rem', padding: '1px 7px' }}
+                              >
+                                完了
+                              </span>
+                            )}
+                          </div>
+                          <div
+                            style={{
+                              fontSize: '0.88rem',
+                              lineHeight: 1.55,
+                              whiteSpace: 'pre-wrap',
+                              wordBreak: 'break-word',
+                              color: 'var(--text-primary)',
+                            }}
+                          >
+                            {it.text}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
-              </LayoutGroup>
-            )}
-          </motion.div>
-        )}
-      </AnimatePresence>
+              );
+            })
+          )}
+        </motion.div>
+      )}
+
+      {subTab === 'mastered' && (
+        <motion.div
+          key={`mastered-${selectedSubCategory}`}
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.2, ease: 'easeOut' }}
+        >
+          {masteredItems.length > 0 && (
+            <LayoutGroup id="goal-mastered-reflections">
+              <div className="timeline-list">
+                <div className="timeline-spine" />
+                {masteredItems.map((item) => (
+                  <ReflectionCard
+                    key={item.id}
+                    item={item}
+                    sessionDate={sessionDateMap.get(item.sessionId)}
+                    domainColor={domainColor}
+                    subCategories={domain.categories}
+                    onToggleMastered={() => onToggleMastered(item.id)}
+                    onUpdate={(txt, cat) =>
+                      onUpdateItem(item.id, txt, cat)
+                    }
+                    onDelete={() => onDeleteItem(item.id)}
+                    onAddSubCategory={onAddSubCategory}
+                  />
+                ))}
+              </div>
+            </LayoutGroup>
+          )}
+        </motion.div>
+      )}
     </div>
   );
 };
