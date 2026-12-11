@@ -9,6 +9,7 @@ import {
   ListChecks,
   Plus,
   Tag,
+  Target,
   Trash2,
 } from 'lucide-react';
 import {
@@ -16,6 +17,9 @@ import {
   Category,
   ChecklistItem,
   DEFAULT_PALETTES,
+  GoalDomain,
+  GoalReflectionItem,
+  GoalSessionRecord,
   ScheduleItem,
   resolveCategoryColor,
 } from './types';
@@ -32,6 +36,15 @@ import {
 import { AmbientRipple, FluidBackground } from './components/FluidBackground';
 import { TimelineCard } from './components/TimelineCard';
 import { ChecklistCard } from './components/ChecklistCard';
+import {
+  GoalDomainDetailView,
+  GoalDomainListView,
+} from './components/GoalViews';
+import {
+  AddGoalDomainSheet,
+  GoalSubCategorySheet,
+  LogGoalSessionSheet,
+} from './components/GoalSheets';
 import { ScheduleDraft } from './components/ScheduleEditorFields';
 import {
   AddChecklistSheet,
@@ -41,7 +54,7 @@ import {
   PatternSheet,
 } from './components/BottomSheets';
 
-type ViewMode = 'schedule' | 'checklist';
+type ViewMode = 'schedule' | 'checklist' | 'goals';
 type ChecklistStatusFilter = 'all' | 'todo' | 'done';
 
 function formatHHMM(date: Date): string {
@@ -97,10 +110,16 @@ export const App: React.FC = () => {
     }, 1250);
   }, []);
 
-  // When non-null, user is directly viewing/editing a My Pattern template
+  // Schedule / Pattern / Tag states
   const [activePatternId, setActivePatternId] = useState<string | null>(null);
   const [categoryFilterId, setCategoryFilterId] = useState<string>('all');
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
+
+  // Goal Management states
+  const [selectedGoalDomainId, setSelectedGoalDomainId] = useState<
+    string | null
+  >(null);
+  const [selectedGoalSubCat, setSelectedGoalSubCat] = useState<string>('ALL');
 
   // Bottom sheets state
   const [addSheetOpen, setAddSheetOpen] = useState(false);
@@ -108,6 +127,10 @@ export const App: React.FC = () => {
   const [patternSheetOpen, setPatternSheetOpen] = useState(false);
   const [categorySheetOpen, setCategorySheetOpen] = useState(false);
   const [dateSheetOpen, setDateSheetOpen] = useState(false);
+
+  const [addGoalDomainSheetOpen, setAddGoalDomainSheetOpen] = useState(false);
+  const [logGoalSessionSheetOpen, setLogGoalSessionSheetOpen] = useState(false);
+  const [goalSubCatSheetOpen, setGoalSubCatSheetOpen] = useState(false);
 
   // Persist to localStorage automatically
   useEffect(() => {
@@ -133,6 +156,19 @@ export const App: React.FC = () => {
     }
   }, [activePatternId, activePattern]);
 
+  const activeGoalDomain = useMemo(
+    () =>
+      data.goalDomains.find((d) => d.id === selectedGoalDomainId) ?? null,
+    [data.goalDomains, selectedGoalDomainId]
+  );
+
+  useEffect(() => {
+    if (selectedGoalDomainId && !activeGoalDomain) {
+      setSelectedGoalDomainId(null);
+      setSelectedGoalSubCat('ALL');
+    }
+  }, [selectedGoalDomainId, activeGoalDomain]);
+
   const categoryMap = useMemo(() => {
     const map = new Map<string, Category>();
     for (const c of data.categories) {
@@ -155,7 +191,7 @@ export const App: React.FC = () => {
     }
   }, [categoryFilterId, categoryMap]);
 
-  // Raw items for current schedule view (either selected date or active pattern)
+  // Raw items for current schedule view
   const currentItems = useMemo(() => {
     const list = activePattern
       ? activePattern.items
@@ -163,7 +199,6 @@ export const App: React.FC = () => {
     return sortScheduleItems(list);
   }, [activePattern, data.schedulesByDate, selectedDate]);
 
-  // Filtered schedule items by category pill
   const visibleItems = useMemo(() => {
     if (categoryFilterId === 'all') return currentItems;
     return currentItems.filter((item) => item.categoryId === categoryFilterId);
@@ -195,6 +230,17 @@ export const App: React.FC = () => {
     [categoryFilteredChecklist]
   );
 
+  // Goal counts
+  const totalActiveGoalReflections = useMemo(
+    () =>
+      data.goalDomains.reduce(
+        (sum, d) =>
+          sum + d.reflections.filter((r) => r.status === 'active').length,
+        0
+      ),
+    [data.goalDomains]
+  );
+
   const nowMinutes = now.getHours() * 60 + now.getMinutes();
   const nowHHMM = formatHHMM(now);
   const showLiveTimeline =
@@ -212,7 +258,6 @@ export const App: React.FC = () => {
     );
   }, [showLiveTimeline, currentItems, nowMinutes]);
 
-  // Compute where to place the Current Time Indicator line in visibleItems
   const nowIndicatorIndex = useMemo(() => {
     if (!showLiveTimeline) return -2;
     if (visibleItems.length === 0) return 0;
@@ -227,7 +272,7 @@ export const App: React.FC = () => {
     return visibleItems.length;
   }, [showLiveTimeline, visibleItems, nowMinutes]);
 
-  // Mutators for current schedule list (Date or Pattern)
+  // Schedule CRUD
   const updateCurrentItems = (updater: (prev: ScheduleItem[]) => ScheduleItem[]) => {
     setData((prev) => {
       if (activePatternId) {
@@ -263,7 +308,7 @@ export const App: React.FC = () => {
     };
     updateCurrentItems((items) => [...items, newItem]);
     setSelectedItemId(newItem.id);
-    emitRipple(undefined, undefined);
+    emitRipple();
   };
 
   const handleToggleComplete = (id: string) => {
@@ -305,7 +350,7 @@ export const App: React.FC = () => {
       checklistItems: [newItem, ...prev.checklistItems],
     }));
     setSelectedItemId(newItem.id);
-    emitRipple(undefined, undefined);
+    emitRipple();
   };
 
   const handleToggleChecklistComplete = (id: string) => {
@@ -426,7 +471,7 @@ export const App: React.FC = () => {
       },
     }));
     setActivePatternId(null);
-    emitRipple(undefined, undefined);
+    emitRipple();
   };
 
   const handleCreateEmptyPattern = (name: string) => {
@@ -466,6 +511,226 @@ export const App: React.FC = () => {
     if (activePatternId === patternId) {
       setActivePatternId(null);
     }
+  };
+
+  // Goal Management CRUD
+  const updateGoalDomain = (
+    domainId: string,
+    updater: (d: GoalDomain) => GoalDomain
+  ) => {
+    setData((prev) => ({
+      ...prev,
+      goalDomains: prev.goalDomains.map((d) =>
+        d.id === domainId ? updater(d) : d
+      ),
+    }));
+  };
+
+  const handleAddGoalDomain = (payload: {
+    name: string;
+    goal: string;
+    paletteId: string;
+    customColor?: string;
+  }) => {
+    const newDom: GoalDomain = {
+      id: `dom-${generateId()}`,
+      name: payload.name,
+      goal: payload.goal,
+      paletteId: payload.paletteId,
+      customColor: payload.customColor,
+      categories: [],
+      sessions: [],
+      reflections: [],
+    };
+    setData((prev) => ({
+      ...prev,
+      goalDomains: [newDom, ...prev.goalDomains],
+    }));
+    setSelectedGoalDomainId(newDom.id);
+    setSelectedGoalSubCat('ALL');
+    emitRipple();
+  };
+
+  const handleMoveGoalDomain = (index: number, delta: -1 | 1) => {
+    setData((prev) => {
+      const target = index + delta;
+      if (target < 0 || target >= prev.goalDomains.length) return prev;
+      const next = [...prev.goalDomains];
+      const [moved] = next.splice(index, 1);
+      next.splice(target, 0, moved);
+      return { ...prev, goalDomains: next };
+    });
+  };
+
+  const handleDeleteGoalDomain = (domainId: string) => {
+    setData((prev) => ({
+      ...prev,
+      goalDomains: prev.goalDomains.filter((d) => d.id !== domainId),
+    }));
+    if (selectedGoalDomainId === domainId) {
+      setSelectedGoalDomainId(null);
+      setSelectedGoalSubCat('ALL');
+    }
+  };
+
+  const handleUpdateGoalDomainMeta = (patch: {
+    name: string;
+    goal: string;
+    paletteId: string;
+    customColor?: string;
+  }) => {
+    if (!activeGoalDomain) return;
+    updateGoalDomain(activeGoalDomain.id, (d) => ({
+      ...d,
+      name: patch.name,
+      goal: patch.goal,
+      paletteId: patch.paletteId,
+      customColor: patch.customColor,
+    }));
+  };
+
+  const handleAddGoalSubCategory = (cat: string) => {
+    if (!activeGoalDomain) return;
+    const trimmed = cat.trim();
+    if (!trimmed) return;
+    updateGoalDomain(activeGoalDomain.id, (d) =>
+      d.categories.includes(trimmed)
+        ? d
+        : { ...d, categories: [...d.categories, trimmed] }
+    );
+  };
+
+  const handleRenameGoalSubCategory = (oldName: string, newName: string) => {
+    if (!activeGoalDomain) return;
+    const trimmed = newName.trim();
+    if (!trimmed || trimmed === oldName) return;
+    if (selectedGoalSubCat === oldName) {
+      setSelectedGoalSubCat(trimmed);
+    }
+    updateGoalDomain(activeGoalDomain.id, (d) => {
+      const nextCats = d.categories.includes(trimmed)
+        ? d.categories.filter((c) => c !== oldName)
+        : d.categories.map((c) => (c === oldName ? trimmed : c));
+      return {
+        ...d,
+        categories: nextCats,
+        reflections: d.reflections.map((r) =>
+          r.category === oldName ? { ...r, category: trimmed } : r
+        ),
+      };
+    });
+  };
+
+  const handleReorderGoalSubCategories = (nextCats: string[]) => {
+    if (!activeGoalDomain) return;
+    updateGoalDomain(activeGoalDomain.id, (d) => ({
+      ...d,
+      categories: nextCats,
+    }));
+  };
+
+  const handleDeleteGoalSubCategory = (cat: string) => {
+    if (!activeGoalDomain) return;
+    if (selectedGoalSubCat === cat) {
+      setSelectedGoalSubCat('ALL');
+    }
+    updateGoalDomain(activeGoalDomain.id, (d) => ({
+      ...d,
+      categories: d.categories.filter((c) => c !== cat),
+      reflections: d.reflections.map((r) =>
+        r.category === cat ? { ...r, category: '' } : r
+      ),
+    }));
+  };
+
+  const handleSaveGoalSession = (payload: {
+    date: string;
+    note: string;
+    reflections: { category: string; text: string }[];
+  }) => {
+    if (!activeGoalDomain) return;
+    const sessionId = `ses-${generateId()}`;
+    const nowIso = new Date().toISOString();
+
+    const newReflections: GoalReflectionItem[] = payload.reflections.map(
+      (it, idx) => ({
+        id: `ref-${generateId()}-${idx}`,
+        sessionId,
+        createdAt: nowIso,
+        category: it.category,
+        text: it.text,
+        status: 'active',
+      })
+    );
+
+    const newSession: GoalSessionRecord = {
+      id: sessionId,
+      domainId: activeGoalDomain.id,
+      date: payload.date,
+      note: payload.note,
+    };
+
+    updateGoalDomain(activeGoalDomain.id, (d) => ({
+      ...d,
+      sessions: [newSession, ...d.sessions],
+      reflections: [...newReflections, ...d.reflections],
+    }));
+    emitRipple();
+  };
+
+  const handleToggleGoalMastered = (itemId: string) => {
+    if (!activeGoalDomain) return;
+    updateGoalDomain(activeGoalDomain.id, (d) => ({
+      ...d,
+      reflections: d.reflections.map((r) =>
+        r.id === itemId
+          ? {
+              ...r,
+              status: r.status === 'active' ? 'mastered' : 'active',
+            }
+          : r
+      ),
+    }));
+    emitRipple(12, 42);
+  };
+
+  const handleUpdateGoalReflection = (
+    itemId: string,
+    text: string,
+    category: string
+  ) => {
+    if (!activeGoalDomain) return;
+    updateGoalDomain(activeGoalDomain.id, (d) => ({
+      ...d,
+      reflections: d.reflections.map((r) =>
+        r.id === itemId ? { ...r, text, category } : r
+      ),
+    }));
+  };
+
+  const handleDeleteGoalReflection = (itemId: string) => {
+    if (!activeGoalDomain) return;
+    updateGoalDomain(activeGoalDomain.id, (d) => {
+      const nextRefs = d.reflections.filter((r) => r.id !== itemId);
+      const usedSessionIds = new Set(nextRefs.map((r) => r.sessionId));
+      const nextSessions = d.sessions.filter(
+        (s) => usedSessionIds.has(s.id) || s.note.trim() !== ''
+      );
+      return {
+        ...d,
+        reflections: nextRefs,
+        sessions: nextSessions,
+      };
+    });
+  };
+
+  const handleDeleteGoalSession = (sessionId: string) => {
+    if (!activeGoalDomain) return;
+    updateGoalDomain(activeGoalDomain.id, (d) => ({
+      ...d,
+      sessions: d.sessions.filter((s) => s.id !== sessionId),
+      reflections: d.reflections.filter((r) => r.sessionId !== sessionId),
+    }));
   };
 
   const handleStepDate = (delta: -1 | 1, e: React.MouseEvent) => {
@@ -541,6 +806,13 @@ export const App: React.FC = () => {
     (checklistStatusFilter === 'todo' && todoChecklistItems.length === 0) ||
     (checklistStatusFilter === 'done' && doneChecklistItems.length === 0);
 
+  const activeDomainReflectionsCount = activeGoalDomain
+    ? activeGoalDomain.reflections.filter((r) => r.status === 'active').length
+    : 0;
+  const masteredDomainReflectionsCount = activeGoalDomain
+    ? activeGoalDomain.reflections.filter((r) => r.status === 'mastered').length
+    : 0;
+
   return (
     <div className="app-stage">
       <div className="phone-frame" ref={phoneRef}>
@@ -573,6 +845,47 @@ export const App: React.FC = () => {
                         {totalDoneCount}
                       </span>
                     </span>
+                  </motion.div>
+                ) : viewMode === 'goals' ? (
+                  <motion.div
+                    key={`glance-goals-${activeGoalDomain ? activeGoalDomain.id : 'all'}`}
+                    className="glance-checklist-counts"
+                    initial={{ opacity: 0, y: 8, filter: 'blur(4px)' }}
+                    animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                    exit={{ opacity: 0, y: -8, filter: 'blur(4px)' }}
+                    transition={{ duration: 0.22, ease: 'easeOut' }}
+                  >
+                    {activeGoalDomain ? (
+                      <>
+                        <span className="glance-status-chip is-primary-chip">
+                          <span>課題</span>
+                          <span className="num-font">
+                            {activeDomainReflectionsCount}
+                          </span>
+                        </span>
+                        <span className="glance-status-chip">
+                          <span style={{ opacity: 0.65 }}>完了</span>
+                          <span className="num-font" style={{ opacity: 0.8 }}>
+                            {masteredDomainReflectionsCount}
+                          </span>
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <span className="glance-status-chip is-primary-chip">
+                          <span>目標</span>
+                          <span className="num-font">
+                            {data.goalDomains.length}
+                          </span>
+                        </span>
+                        <span className="glance-status-chip">
+                          <span style={{ opacity: 0.65 }}>課題</span>
+                          <span className="num-font" style={{ opacity: 0.8 }}>
+                            {totalActiveGoalReflections}
+                          </span>
+                        </span>
+                      </>
+                    )}
                   </motion.div>
                 ) : activePattern ? (
                   <motion.div
@@ -627,7 +940,7 @@ export const App: React.FC = () => {
             </div>
           </header>
 
-          {/* Main Scrollable Content with Directional Spring Transitions */}
+          {/* Main Scrollable Content */}
           <main
             className="timeline-scroll"
             onClick={() => setSelectedItemId(null)}
@@ -734,12 +1047,12 @@ export const App: React.FC = () => {
                     </div>
                   </LayoutGroup>
                 </motion.div>
-              ) : (
+              ) : viewMode === 'checklist' ? (
                 <motion.div
                   key="checklist-view"
-                  initial={{ opacity: 0, x: 24, filter: 'blur(5px)' }}
+                  initial={{ opacity: 0, x: 20, filter: 'blur(5px)' }}
                   animate={{ opacity: 1, x: 0, filter: 'blur(0px)' }}
-                  exit={{ opacity: 0, x: 24, filter: 'blur(5px)' }}
+                  exit={{ opacity: 0, x: -20, filter: 'blur(5px)' }}
                   transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
                 >
                   <LayoutGroup id="checklist-group">
@@ -855,6 +1168,44 @@ export const App: React.FC = () => {
                     </div>
                   </LayoutGroup>
                 </motion.div>
+              ) : (
+                <motion.div
+                  key={`goals-${activeGoalDomain ? activeGoalDomain.id : 'list'}`}
+                  initial={{ opacity: 0, x: 22, filter: 'blur(5px)' }}
+                  animate={{ opacity: 1, x: 0, filter: 'blur(0px)' }}
+                  exit={{ opacity: 0, x: -22, filter: 'blur(5px)' }}
+                  transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
+                >
+                  {activeGoalDomain ? (
+                    <GoalDomainDetailView
+                      domain={activeGoalDomain}
+                      palettes={data.palettes}
+                      selectedSubCategory={selectedGoalSubCat}
+                      onUpdateDomainMeta={handleUpdateGoalDomainMeta}
+                      onAddSubCategory={handleAddGoalSubCategory}
+                      onToggleMastered={handleToggleGoalMastered}
+                      onUpdateItem={handleUpdateGoalReflection}
+                      onDeleteItem={handleDeleteGoalReflection}
+                      onDeleteSession={handleDeleteGoalSession}
+                      onOpenLogSheet={() => setLogGoalSessionSheetOpen(true)}
+                      onUpdatePresetColor={handleUpdatePresetColor}
+                      onResetPresets={handleResetPresets}
+                    />
+                  ) : (
+                    <GoalDomainListView
+                      domains={data.goalDomains}
+                      palettes={data.palettes}
+                      onSelectDomain={(id) => {
+                        setSelectedGoalDomainId(id);
+                        setSelectedGoalSubCat('ALL');
+                        emitRipple();
+                      }}
+                      onMoveDomain={handleMoveGoalDomain}
+                      onDeleteDomain={handleDeleteGoalDomain}
+                      onOpenAddDomain={() => setAddGoalDomainSheetOpen(true)}
+                    />
+                  )}
+                </motion.div>
               )}
             </AnimatePresence>
           </main>
@@ -862,102 +1213,159 @@ export const App: React.FC = () => {
           {/* Bottom Thumb Zone Controls */}
           <div className="thumb-zone-dock">
             {/* Filter Pills Strip + Always-Visible Pinned Tag Edit Button */}
-            <div className="category-strip-row">
-              <div className="category-strip">
-                {viewMode === 'checklist' ? (
-                  <>
+            {viewMode !== 'goals' ? (
+              <div className="category-strip-row">
+                <div className="category-strip">
+                  {viewMode === 'checklist' ? (
+                    <>
+                      <motion.button
+                        type="button"
+                        whileTap={{ scale: 0.93 }}
+                        className={`cat-filter-pill ${checklistStatusFilter === 'all' ? 'is-active-pill' : ''}`}
+                        onClick={() => setChecklistStatusFilter('all')}
+                      >
+                        すべて
+                      </motion.button>
+                      <motion.button
+                        type="button"
+                        whileTap={{ scale: 0.93 }}
+                        className={`cat-filter-pill ${checklistStatusFilter === 'todo' ? 'is-active-pill' : ''}`}
+                        onClick={() => setChecklistStatusFilter('todo')}
+                      >
+                        <span>未実施</span>
+                        <span className="num-font" style={{ opacity: 0.85 }}>
+                          {totalTodoCount}
+                        </span>
+                      </motion.button>
+                      <motion.button
+                        type="button"
+                        whileTap={{ scale: 0.93 }}
+                        className={`cat-filter-pill ${checklistStatusFilter === 'done' ? 'is-active-pill' : ''}`}
+                        onClick={() => setChecklistStatusFilter('done')}
+                      >
+                        <span>実施済</span>
+                        <span className="num-font" style={{ opacity: 0.75 }}>
+                          {totalDoneCount}
+                        </span>
+                      </motion.button>
+                      <span className="strip-divider" />
+                    </>
+                  ) : (
                     <motion.button
                       type="button"
                       whileTap={{ scale: 0.93 }}
-                      className={`cat-filter-pill ${checklistStatusFilter === 'all' ? 'is-active-pill' : ''}`}
-                      onClick={() => setChecklistStatusFilter('all')}
+                      className={`cat-filter-pill ${categoryFilterId === 'all' ? 'is-active-pill' : ''}`}
+                      onClick={() => setCategoryFilterId('all')}
                     >
                       すべて
                     </motion.button>
+                  )}
+
+                  {visibleCategories.map((cat) => {
+                    const color = resolveCategoryColor(cat, data.palettes);
+                    const active = categoryFilterId === cat.id;
+                    return (
+                      <motion.button
+                        key={cat.id}
+                        layout
+                        transition={SPRING}
+                        type="button"
+                        whileTap={{ scale: 0.93 }}
+                        className={`cat-filter-pill ${active ? 'is-active-pill' : ''}`}
+                        onClick={() =>
+                          setCategoryFilterId((prev) =>
+                            prev === cat.id ? 'all' : cat.id
+                          )
+                        }
+                        style={
+                          active
+                            ? {
+                                borderColor: `${color}99`,
+                                boxShadow: `0 4px 14px ${color}24`,
+                              }
+                            : undefined
+                        }
+                      >
+                        <span
+                          className="cat-dot"
+                          style={{
+                            background: color,
+                            boxShadow: `0 0 6px ${color}80`,
+                          }}
+                        />
+                        <span>{cat.name}</span>
+                      </motion.button>
+                    );
+                  })}
+                </div>
+
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.92 }}
+                  className="pinned-tag-edit-btn"
+                  onClick={() => setCategorySheetOpen(true)}
+                  aria-label="タグ編集"
+                >
+                  <Tag size={13} />
+                  <span>編集</span>
+                </motion.button>
+              </div>
+            ) : (
+              activeGoalDomain && (
+                <div className="category-strip-row">
+                  <div className="category-strip">
                     <motion.button
                       type="button"
                       whileTap={{ scale: 0.93 }}
-                      className={`cat-filter-pill ${checklistStatusFilter === 'todo' ? 'is-active-pill' : ''}`}
-                      onClick={() => setChecklistStatusFilter('todo')}
+                      className={`cat-filter-pill ${selectedGoalSubCat === 'ALL' ? 'is-active-pill' : ''}`}
+                      onClick={() => setSelectedGoalSubCat('ALL')}
                     >
-                      <span>未実施</span>
-                      <span className="num-font" style={{ opacity: 0.85 }}>
-                        {totalTodoCount}
-                      </span>
+                      すべて
                     </motion.button>
-                    <motion.button
-                      type="button"
-                      whileTap={{ scale: 0.93 }}
-                      className={`cat-filter-pill ${checklistStatusFilter === 'done' ? 'is-active-pill' : ''}`}
-                      onClick={() => setChecklistStatusFilter('done')}
-                    >
-                      <span>実施済</span>
-                      <span className="num-font" style={{ opacity: 0.75 }}>
-                        {totalDoneCount}
-                      </span>
-                    </motion.button>
-                    <span className="strip-divider" />
-                  </>
-                ) : (
+
+                    {activeGoalDomain.categories.map((sub) => {
+                      const active = selectedGoalSubCat === sub;
+                      const domColor = resolveCategoryColor(
+                        activeGoalDomain,
+                        data.palettes
+                      );
+                      return (
+                        <motion.button
+                          key={sub}
+                          layout
+                          transition={SPRING}
+                          type="button"
+                          whileTap={{ scale: 0.93 }}
+                          className={`cat-filter-pill ${active ? 'is-active-pill' : ''}`}
+                          onClick={() =>
+                            setSelectedGoalSubCat((prev) =>
+                              prev === sub ? 'ALL' : sub
+                            )
+                          }
+                        >
+                          <span
+                            className="cat-dot"
+                            style={{ background: domColor }}
+                          />
+                          <span>{sub}</span>
+                        </motion.button>
+                      );
+                    })}
+                  </div>
+
                   <motion.button
                     type="button"
-                    whileTap={{ scale: 0.93 }}
-                    className={`cat-filter-pill ${categoryFilterId === 'all' ? 'is-active-pill' : ''}`}
-                    onClick={() => setCategoryFilterId('all')}
+                    whileTap={{ scale: 0.92 }}
+                    className="pinned-tag-edit-btn"
+                    onClick={() => setGoalSubCatSheetOpen(true)}
+                    aria-label="カテゴリー編集"
                   >
-                    すべて
+                    <Tag size={13} />
+                    <span>編集</span>
                   </motion.button>
-                )}
-
-                {visibleCategories.map((cat) => {
-                  const color = resolveCategoryColor(cat, data.palettes);
-                  const active = categoryFilterId === cat.id;
-                  return (
-                    <motion.button
-                      key={cat.id}
-                      layout
-                      transition={SPRING}
-                      type="button"
-                      whileTap={{ scale: 0.93 }}
-                      className={`cat-filter-pill ${active ? 'is-active-pill' : ''}`}
-                      onClick={() =>
-                        setCategoryFilterId((prev) =>
-                          prev === cat.id ? 'all' : cat.id
-                        )
-                      }
-                      style={
-                        active
-                          ? {
-                              borderColor: `${color}99`,
-                              boxShadow: `0 4px 14px ${color}24`,
-                            }
-                          : undefined
-                      }
-                    >
-                      <span
-                        className="cat-dot"
-                        style={{
-                          background: color,
-                          boxShadow: `0 0 6px ${color}80`,
-                        }}
-                      />
-                      <span>{cat.name}</span>
-                    </motion.button>
-                  );
-                })}
-              </div>
-
-              <motion.button
-                type="button"
-                whileTap={{ scale: 0.92 }}
-                className="pinned-tag-edit-btn"
-                onClick={() => setCategorySheetOpen(true)}
-                aria-label="タグ編集"
-              >
-                <Tag size={13} />
-                <span>編集</span>
-              </motion.button>
-            </div>
+                </div>
+              )
+            )}
 
             {/* Main One-Handed Floating Glass Action Bar */}
             <div className="dock-bar">
@@ -1030,7 +1438,7 @@ export const App: React.FC = () => {
                     追加
                   </motion.button>
                 </>
-              ) : (
+              ) : viewMode === 'checklist' ? (
                 <>
                   {totalDoneCount > 0 && (
                     <motion.button
@@ -1057,11 +1465,52 @@ export const App: React.FC = () => {
                     追加
                   </motion.button>
                 </>
+              ) : activeGoalDomain ? (
+                <>
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.94 }}
+                    className="dock-secondary-btn"
+                    onClick={() => {
+                      setSelectedGoalDomainId(null);
+                      setSelectedGoalSubCat('ALL');
+                    }}
+                  >
+                    <ArrowLeft size={16} />
+                    戻る
+                  </motion.button>
+
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.95 }}
+                    className="dock-primary-add-btn"
+                    onClick={(e) => {
+                      emitRipple(e.clientX, e.clientY);
+                      setLogGoalSessionSheetOpen(true);
+                    }}
+                  >
+                    <Plus size={18} strokeWidth={2.7} />
+                    記録する
+                  </motion.button>
+                </>
+              ) : (
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.95 }}
+                  className="dock-primary-add-btn"
+                  onClick={(e) => {
+                    emitRipple(e.clientX, e.clientY);
+                    setAddGoalDomainSheetOpen(true);
+                  }}
+                >
+                  <Plus size={18} strokeWidth={2.7} />
+                  追加
+                </motion.button>
               )}
             </div>
 
-            {/* Thumb-Zone Mode Switcher (Schedule <-> Checklist) */}
-            <div className="mode-switcher-bar">
+            {/* Thumb-Zone 3-Mode Switcher (Schedule <-> Checklist <-> Goals) */}
+            <div className="mode-switcher-bar three-cols">
               <button
                 type="button"
                 className={`mode-tab-btn ${viewMode === 'schedule' ? 'active' : ''}`}
@@ -1081,7 +1530,7 @@ export const App: React.FC = () => {
                     transition={SPRING}
                   />
                 )}
-                <CalendarClock size={15} />
+                <CalendarClock size={14} />
                 <span>予定</span>
               </button>
 
@@ -1103,7 +1552,7 @@ export const App: React.FC = () => {
                     transition={SPRING}
                   />
                 )}
-                <ListChecks size={15} />
+                <ListChecks size={14} />
                 <span>チェック</span>
                 {totalTodoCount > 0 && (
                   <motion.span
@@ -1114,6 +1563,43 @@ export const App: React.FC = () => {
                     className="mode-badge num-font"
                   >
                     {totalTodoCount}
+                  </motion.span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                className={`mode-tab-btn ${viewMode === 'goals' ? 'active' : ''}`}
+                onClick={(e) => {
+                  if (viewMode !== 'goals') {
+                    setViewMode('goals');
+                    setSelectedItemId(null);
+                    emitRipple(e.clientX, e.clientY);
+                  } else if (selectedGoalDomainId !== null) {
+                    setSelectedGoalDomainId(null);
+                    setSelectedGoalSubCat('ALL');
+                    emitRipple(e.clientX, e.clientY);
+                  }
+                }}
+              >
+                {viewMode === 'goals' && (
+                  <motion.span
+                    layoutId="active-mode-pill"
+                    className="mode-tab-indicator"
+                    transition={SPRING}
+                  />
+                )}
+                <Target size={14} />
+                <span>目標</span>
+                {totalActiveGoalReflections > 0 && (
+                  <motion.span
+                    key={totalActiveGoalReflections}
+                    initial={{ scale: 0.65 }}
+                    animate={{ scale: 1 }}
+                    transition={SPRING}
+                    className="mode-badge num-font"
+                  >
+                    {totalActiveGoalReflections}
                   </motion.span>
                 )}
               </button>
@@ -1185,6 +1671,42 @@ export const App: React.FC = () => {
             setSelectedDate(dKey);
           }}
         />
+
+        {/* Goal Management Bottom Sheets */}
+        <AddGoalDomainSheet
+          open={addGoalDomainSheetOpen}
+          palettes={data.palettes}
+          onClose={() => setAddGoalDomainSheetOpen(false)}
+          onAdd={handleAddGoalDomain}
+          onUpdatePresetColor={handleUpdatePresetColor}
+          onResetPresets={handleResetPresets}
+        />
+
+        {activeGoalDomain && (
+          <>
+            <LogGoalSessionSheet
+              open={logGoalSessionSheetOpen}
+              subCategories={activeGoalDomain.categories}
+              initialSubCategory={
+                selectedGoalSubCat === 'ALL' ? '' : selectedGoalSubCat
+              }
+              onAddSubCategory={handleAddGoalSubCategory}
+              onOpenSubCategoryManager={() => setGoalSubCatSheetOpen(true)}
+              onClose={() => setLogGoalSessionSheetOpen(false)}
+              onSaveSession={handleSaveGoalSession}
+            />
+
+            <GoalSubCategorySheet
+              open={goalSubCatSheetOpen}
+              subCategories={activeGoalDomain.categories}
+              onClose={() => setGoalSubCatSheetOpen(false)}
+              onAddSubCategory={handleAddGoalSubCategory}
+              onRenameSubCategory={handleRenameGoalSubCategory}
+              onReorderSubCategories={handleReorderGoalSubCategories}
+              onDeleteSubCategory={handleDeleteGoalSubCategory}
+            />
+          </>
+        )}
       </div>
     </div>
   );

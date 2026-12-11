@@ -1,6 +1,125 @@
-import { AppData, ChecklistItem, DEFAULT_PALETTES, ScheduleItem } from './types';
+import {
+  AppData,
+  ChecklistItem,
+  DEFAULT_PALETTES,
+  GoalDomain,
+  ScheduleItem,
+} from './types';
 
 const STORAGE_KEY = 'fluid_schedule_app_v1';
+const LEGACY_GOAL_KEYS = [
+  'fluxo_goal_domains_v4',
+  'fluxo_goal_domains_v3',
+  'fluxo_goal_domains_v2',
+];
+
+function mapLegacyPaletteId(pid?: string): string {
+  switch (pid) {
+    case 'volt':
+      return 'acid-lime';
+    case 'aurora':
+      return 'cyan-purple';
+    case 'solar':
+      return 'coral-amber';
+    case 'plasma':
+      return 'neon-pink';
+    default:
+      return pid || 'acid-lime';
+  }
+}
+
+function createInitialGoalDomains(todayKey: string): GoalDomain[] {
+  return [
+    {
+      id: 'dom-tennis',
+      name: 'テニス',
+      paletteId: 'acid-lime',
+      goal: '最後までバテずにラリーを続ける',
+      categories: ['ストローク', 'サーブ'],
+      sessions: [
+        {
+          id: 'ses-1',
+          domainId: 'dom-tennis',
+          date: todayKey,
+          note: '',
+        },
+      ],
+      reflections: [
+        {
+          id: 'ref-1',
+          sessionId: 'ses-1',
+          createdAt: new Date().toISOString(),
+          category: 'ストローク',
+          text: 'レッスン後半になると疲れて足が止まる\nポイント間で深呼吸してグリップの力を抜く',
+          status: 'active',
+        },
+      ],
+    },
+  ];
+}
+
+function normalizeGoalDomains(rawList: unknown[]): GoalDomain[] {
+  return rawList.map((item) => {
+    const d = item as Omit<Partial<GoalDomain>, 'reflections'> & {
+      reflections?: {
+        id: string;
+        sessionId: string;
+        createdAt: string;
+        category?: string;
+        text?: string;
+        issue?: string;
+        solution?: string;
+        status?: 'active' | 'mastered';
+      }[];
+    };
+    return {
+      id: d.id || `dom-${generateId()}`,
+      name: d.name || '',
+      paletteId: mapLegacyPaletteId(d.paletteId),
+      customColor: d.customColor,
+      goal: d.goal ?? '',
+      categories: Array.isArray(d.categories) ? d.categories : [],
+      sessions: Array.isArray(d.sessions)
+        ? d.sessions.map((s) => ({
+            id: s.id,
+            domainId: s.domainId || d.id || '',
+            date: s.date,
+            note: s.note ?? '',
+          }))
+        : [],
+      reflections: Array.isArray(d.reflections)
+        ? d.reflections.map((r) => ({
+            id: r.id,
+            sessionId: r.sessionId,
+            createdAt: r.createdAt || new Date().toISOString(),
+            category: r.category ?? '',
+            text:
+              typeof r.text === 'string'
+                ? r.text
+                : [r.issue, r.solution].filter(Boolean).join('\n'),
+            status: r.status === 'mastered' ? 'mastered' : 'active',
+          }))
+        : [],
+    };
+  });
+}
+
+function loadLegacyOrDefaultGoalDomains(): GoalDomain[] {
+  try {
+    for (const key of LEGACY_GOAL_KEYS) {
+      const raw = localStorage.getItem(key);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          return normalizeGoalDomains(parsed);
+        }
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return createInitialGoalDomains(formatDateKey(new Date()));
+}
 
 export function formatDateKey(date: Date): string {
   const y = date.getFullYear();
@@ -138,6 +257,7 @@ function createInitialData(): AppData {
     },
     patterns,
     checklistItems,
+    goalDomains: createInitialGoalDomains(todayKey),
   };
 }
 
@@ -146,6 +266,8 @@ export function loadAppData(): AppData {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) {
       const initial = createInitialData();
+      // Migrate existing fluxo_goal_domains if present on same origin
+      initial.goalDomains = loadLegacyOrDefaultGoalDomains();
       saveAppData(initial);
       return initial;
     }
@@ -158,6 +280,10 @@ export function loadAppData(): AppData {
           })
         : DEFAULT_PALETTES.map((p) => ({ ...p }));
 
+    const goalDomains = Array.isArray(parsed.goalDomains)
+      ? normalizeGoalDomains(parsed.goalDomains)
+      : loadLegacyOrDefaultGoalDomains();
+
     return {
       categories: Array.isArray(parsed.categories) ? parsed.categories : [],
       palettes: savedPalettes,
@@ -169,6 +295,7 @@ export function loadAppData(): AppData {
       checklistItems: Array.isArray(parsed.checklistItems)
         ? parsed.checklistItems
         : [],
+      goalDomains,
     };
   } catch {
     return createInitialData();

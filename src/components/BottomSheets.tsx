@@ -37,7 +37,7 @@ interface SheetShellProps {
   elevated?: boolean;
 }
 
-const SheetShell: React.FC<SheetShellProps> = ({
+export const SheetShell: React.FC<SheetShellProps> = ({
   open,
   onClose,
   footer,

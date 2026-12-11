@@ -1243,6 +1243,10 @@ textarea {
   border: 1px solid rgba(255, 255, 255, 0.12);
 }
 
+.mode-switcher-bar.three-cols {
+  grid-template-columns: 1fr 1fr 1fr;
+}
+
 .mode-tab-btn {
   position: relative;
   height: 36px;
@@ -1552,4 +1556,125 @@ textarea {
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+}
+
+/* Goal Management Views & Sheets Styles */
+.goal-domain-card {
+  padding: 16px 17px;
+}
+
+.goal-domain-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.goal-domain-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.goal-domain-name {
+  font-size: 1.16rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.goal-domain-meta-right {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.goal-domain-statement {
+  margin-top: 8px;
+  font-size: 0.86rem;
+  line-height: 1.55;
+  color: var(--text-secondary);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.goal-latest-preview {
+  margin-top: 11px;
+  padding: 9px 12px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.04);
+  border-left: 2.5px solid rgba(255, 255, 255, 0.4);
+}
+
+.goal-subcat-mini {
+  display: inline-block;
+  margin-bottom: 4px;
+  padding: 1.5px 8px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-secondary);
+}
+
+.goal-latest-text {
+  font-size: 0.84rem;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--text-primary);
+  white-space: pre-wrap;
+  word-break: break-word;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.goal-subtabs-bar {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1.2fr 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 19px;
+  background: rgba(18, 20, 27, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.goal-add-reflection-btn {
+  width: 100%;
+  height: 42px;
+  border-radius: 18px;
+  border: 1px dashed rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.035);
+  color: var(--text-secondary);
+  font-size: 0.84rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.subcat-inline-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 0.92rem;
+  font-weight: 700;
+  padding: 4px 6px;
+  border-radius: 8px;
+  outline: none;
+}
+
+.subcat-inline-input:focus {
+  background: rgba(255, 255, 255, 0.08);
 }

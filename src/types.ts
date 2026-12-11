@@ -51,12 +51,40 @@ export interface ChecklistItem {
   createdAt: number;
 }
 
+export interface GoalReflectionItem {
+  id: string;
+  sessionId: string;
+  createdAt: string;
+  category: string;
+  text: string;
+  status: 'active' | 'mastered';
+}
+
+export interface GoalSessionRecord {
+  id: string;
+  domainId: string;
+  date: string; // "YYYY-MM-DD"
+  note: string;
+}
+
+export interface GoalDomain {
+  id: string;
+  name: string;
+  paletteId: string;
+  customColor?: string;
+  goal: string;
+  categories: string[];
+  sessions: GoalSessionRecord[];
+  reflections: GoalReflectionItem[];
+}
+
 export interface AppData {
   categories: Category[];
   palettes: ColorPalette[];
   schedulesByDate: Record<string, ScheduleItem[]>;
   patterns: SchedulePattern[];
   checklistItems: ChecklistItem[];
+  goalDomains: GoalDomain[];
 }
 
 export function getPaletteById(
@@ -72,7 +100,7 @@ export function getPaletteById(
 }
 
 export function resolveCategoryColor(
-  category?: Category,
+  category?: { paletteId: string; customColor?: string },
   palettes: ColorPalette[] = DEFAULT_PALETTES
 ): string {
   if (!category) return '#e2e8f0';
