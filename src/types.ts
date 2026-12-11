@@ -5,12 +5,12 @@ export interface ColorPalette {
 }
 
 export const PALETTES: ColorPalette[] = [
-  { id: 'acid-lime', primary: '#c8ff2e', secondary: '#00f5a0' },
-  { id: 'cyan-purple', primary: '#38bdf8', secondary: '#a855f7' },
-  { id: 'coral-amber', primary: '#ff4d6d', secondary: '#ff9e00' },
-  { id: 'neon-pink', primary: '#f472b6', secondary: '#818cf8' },
-  { id: 'aqua-mint', primary: '#00f5d4', secondary: '#3b82f6' },
-  { id: 'solar-gold', primary: '#fde047', secondary: '#fb7185' },
+  { id: 'acid-lime', primary: '#e2e8f0', secondary: '#94a3b8' },   // Silver Mist
+  { id: 'cyan-purple', primary: '#93c5fd', secondary: '#64748b' }, // Calm Slate Blue
+  { id: 'coral-amber', primary: '#cbd5e1', secondary: '#a8a29e' }, // Warm Stone
+  { id: 'neon-pink', primary: '#c4b5fd', secondary: '#71717a' },   // Muted Lavender Gray
+  { id: 'aqua-mint', primary: '#99f6e4', secondary: '#52525b' },   // Soft Sage Mist
+  { id: 'solar-gold', primary: '#fde68a', secondary: '#78716c' },  // Champagne Sand
 ];
 
 export const DEFAULT_PALETTE: ColorPalette = PALETTES[0];

@@ -86,10 +86,11 @@ export const ScheduleEditorFields: React.FC<ScheduleEditorFieldsProps> = ({
             const pal = getPaletteById(cat.paletteId);
             const selected = draft.categoryId === cat.id;
             return (
-              <button
+              <motion.button
                 key={cat.id}
                 type="button"
-                className="cat-filter-pill"
+                whileTap={{ scale: 0.94 }}
+                className={`cat-filter-pill ${selected ? 'is-active-pill' : ''}`}
                 onClick={() => {
                   const nextId = selected ? '' : cat.id;
                   onChange({ ...draft, categoryId: nextId });
@@ -97,25 +98,13 @@ export const ScheduleEditorFields: React.FC<ScheduleEditorFieldsProps> = ({
                     onPreviewPalette?.(pal);
                   }
                 }}
-                style={
-                  selected
-                    ? {
-                        borderColor: pal.primary,
-                        background: `linear-gradient(135deg, ${pal.primary}2b, ${pal.secondary}2b)`,
-                        boxShadow: `0 0 16px ${pal.primary}33`,
-                      }
-                    : undefined
-                }
               >
                 <span
                   className="cat-dot"
-                  style={{
-                    background: `linear-gradient(135deg, ${pal.primary}, ${pal.secondary})`,
-                    boxShadow: `0 0 8px ${pal.primary}`,
-                  }}
+                  style={{ background: pal.primary }}
                 />
                 <span>{cat.name}</span>
-              </button>
+              </motion.button>
             );
           })}
 

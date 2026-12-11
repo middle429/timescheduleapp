@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, LayoutGroup, motion } from 'framer-motion';
 import {
   ArrowLeft,
@@ -30,7 +30,7 @@ import {
   sortScheduleItems,
   timeToMinutes,
 } from './storage';
-import { FluidBackground } from './components/FluidBackground';
+import { AmbientRipple, FluidBackground } from './components/FluidBackground';
 import { TimelineCard } from './components/TimelineCard';
 import { ChecklistCard } from './components/ChecklistCard';
 import { ScheduleDraft } from './components/ScheduleEditorFields';
@@ -58,7 +58,7 @@ function addMinutesToHHMM(hhmm: string, addMins: number): string {
   return `${h}:${m}`;
 }
 
-const SPRING = { type: 'spring' as const, stiffness: 320, damping: 28 };
+const SPRING = { type: 'spring' as const, stiffness: 360, damping: 30 };
 
 export const App: React.FC = () => {
   const [data, setData] = useState<AppData>(() => loadAppData());
@@ -71,12 +71,38 @@ export const App: React.FC = () => {
   const [selectedDate, setSelectedDate] = useState<string>(() =>
     formatDateKey(new Date())
   );
+  const [dateDirection, setDateDirection] = useState<number>(1);
+
+  // Ambient touch/action ripples on background canvas
+  const phoneRef = useRef<HTMLDivElement | null>(null);
+  const [ripples, setRipples] = useState<AmbientRipple[]>([]);
+
+  const emitRipple = useCallback((clientX?: number, clientY?: number) => {
+    let x = 50;
+    let y = 45;
+    if (
+      typeof clientX === 'number' &&
+      typeof clientY === 'number' &&
+      phoneRef.current
+    ) {
+      const rect = phoneRef.current.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        x = Math.min(95, Math.max(5, ((clientX - rect.left) / rect.width) * 100));
+        y = Math.min(95, Math.max(5, ((clientY - rect.top) / rect.height) * 100));
+      }
+    }
+    const id = Date.now() + Math.random();
+    setRipples((prev) => [...prev.slice(-3), { id, x, y }]);
+    window.setTimeout(() => {
+      setRipples((prev) => prev.filter((r) => r.id !== id));
+    }, 1250);
+  }, []);
 
   // When non-null, user is directly viewing/editing a My Pattern template
   const [activePatternId, setActivePatternId] = useState<string | null>(null);
   const [categoryFilterId, setCategoryFilterId] = useState<string>('all');
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
-  const [previewPalette, setPreviewPalette] = useState<ColorPalette | null>(null);
+  const [, setPreviewPalette] = useState<ColorPalette | null>(null);
 
   // Bottom sheets state
   const [addSheetOpen, setAddSheetOpen] = useState(false);
@@ -98,19 +124,11 @@ export const App: React.FC = () => {
     return () => window.clearInterval(timer);
   }, []);
 
-  // Clear temporary palette preview when all sheets close
-  useEffect(() => {
-    if (!addSheetOpen && !addChecklistSheetOpen && !categorySheetOpen) {
-      setPreviewPalette(null);
-    }
-  }, [addSheetOpen, addChecklistSheetOpen, categorySheetOpen]);
-
   const activePattern = useMemo(
     () => data.patterns.find((p) => p.id === activePatternId) ?? null,
     [data.patterns, activePatternId]
   );
 
-  // If active pattern got deleted, return to date mode
   useEffect(() => {
     if (activePatternId && !activePattern) {
       setActivePatternId(null);
@@ -130,7 +148,6 @@ export const App: React.FC = () => {
     [data.categories]
   );
 
-  // Reset active filter if the selected category was hidden or removed
   useEffect(() => {
     if (categoryFilterId !== 'all') {
       const cat = categoryMap.get(categoryFilterId);
@@ -185,7 +202,6 @@ export const App: React.FC = () => {
   const showLiveTimeline =
     viewMode === 'schedule' && activePattern === null && selectedDate === todayKey;
 
-  // Ongoing schedule item detection
   const ongoingItem = useMemo(() => {
     if (!showLiveTimeline) return null;
     return (
@@ -197,63 +213,6 @@ export const App: React.FC = () => {
       }) ?? null
     );
   }, [showLiveTimeline, currentItems, nowMinutes]);
-
-  // Dynamic Bioluminescent Space Aura Palette
-  const activePalette: ColorPalette = useMemo(() => {
-    if (previewPalette) return previewPalette;
-
-    if (selectedItemId) {
-      if (viewMode === 'checklist') {
-        const foundChk = allChecklist.find((i) => i.id === selectedItemId);
-        if (foundChk) {
-          const cat = categoryMap.get(foundChk.categoryId);
-          if (cat) return getPaletteById(cat.paletteId);
-        }
-      } else {
-        const found = currentItems.find((i) => i.id === selectedItemId);
-        if (found) {
-          const cat = categoryMap.get(found.categoryId);
-          if (cat) return getPaletteById(cat.paletteId);
-        }
-      }
-    }
-
-    if (categoryFilterId !== 'all') {
-      const cat = categoryMap.get(categoryFilterId);
-      if (cat) return getPaletteById(cat.paletteId);
-    }
-
-    if (viewMode === 'checklist') {
-      const firstTodoCat = allChecklist.find(
-        (i) => !i.completed && categoryMap.has(i.categoryId)
-      );
-      if (firstTodoCat) {
-        return getPaletteById(categoryMap.get(firstTodoCat.categoryId)?.paletteId);
-      }
-      return DEFAULT_PALETTE;
-    }
-
-    if (ongoingItem) {
-      const cat = categoryMap.get(ongoingItem.categoryId);
-      if (cat) return getPaletteById(cat.paletteId);
-    }
-
-    const firstWithCat = currentItems.find((i) => categoryMap.has(i.categoryId));
-    if (firstWithCat) {
-      return getPaletteById(categoryMap.get(firstWithCat.categoryId)?.paletteId);
-    }
-
-    return DEFAULT_PALETTE;
-  }, [
-    previewPalette,
-    selectedItemId,
-    viewMode,
-    allChecklist,
-    currentItems,
-    categoryMap,
-    categoryFilterId,
-    ongoingItem,
-  ]);
 
   // Compute where to place the Current Time Indicator line in visibleItems
   const nowIndicatorIndex = useMemo(() => {
@@ -306,6 +265,7 @@ export const App: React.FC = () => {
     };
     updateCurrentItems((items) => [...items, newItem]);
     setSelectedItemId(newItem.id);
+    emitRipple(undefined, undefined);
   };
 
   const handleToggleComplete = (id: string) => {
@@ -314,6 +274,7 @@ export const App: React.FC = () => {
         item.id === id ? { ...item, completed: !item.completed } : item
       )
     );
+    emitRipple(12, 42);
   };
 
   const handleUpdateItem = (updated: ScheduleItem) => {
@@ -346,6 +307,7 @@ export const App: React.FC = () => {
       checklistItems: [newItem, ...prev.checklistItems],
     }));
     setSelectedItemId(newItem.id);
+    emitRipple(undefined, undefined);
   };
 
   const handleToggleChecklistComplete = (id: string) => {
@@ -355,6 +317,7 @@ export const App: React.FC = () => {
         item.id === id ? { ...item, completed: !item.completed } : item
       ),
     }));
+    emitRipple(12, 42);
   };
 
   const handleUpdateChecklistItem = (updated: ChecklistItem) => {
@@ -380,6 +343,7 @@ export const App: React.FC = () => {
       checklistItems: prev.checklistItems.filter((item) => !item.completed),
     }));
     setSelectedItemId(null);
+    emitRipple(35, 86);
   };
 
   // Category CRUD, Reorder & Visibility
@@ -443,6 +407,7 @@ export const App: React.FC = () => {
       },
     }));
     setActivePatternId(null);
+    emitRipple(undefined, undefined);
   };
 
   const handleCreateEmptyPattern = (name: string) => {
@@ -484,6 +449,12 @@ export const App: React.FC = () => {
     }
   };
 
+  const handleStepDate = (delta: -1 | 1, e: React.MouseEvent) => {
+    setDateDirection(delta);
+    setSelectedDate((d) => shiftDateKey(d, delta));
+    emitRipple(e.clientX, e.clientY);
+  };
+
   // Smart default start/end times for Add Schedule Sheet
   const { defaultStart, defaultEnd } = useMemo(() => {
     if (currentItems.length > 0) {
@@ -515,44 +486,32 @@ export const App: React.FC = () => {
     <motion.div
       key="now-indicator"
       layout
-      initial={{ opacity: 0, scaleX: 0.9 }}
+      initial={{ opacity: 0, scaleX: 0.92 }}
       animate={{ opacity: 1, scaleX: 1 }}
       transition={SPRING}
       className="now-indicator-row"
     >
-      <div
-        className="now-orb"
-        style={{
-          background: `${activePalette.primary}28`,
-          boxShadow: `0 0 14px ${activePalette.primary}88`,
-        }}
-      >
-        <motion.div
-          className="now-orb-core"
-          animate={{ scale: [0.88, 1.22, 0.88] }}
-          transition={{ duration: 2.2, repeat: Infinity, ease: 'easeInOut' }}
-          style={{
-            background: activePalette.primary,
-            boxShadow: `0 0 10px ${activePalette.primary}`,
+      <div className="now-orb">
+        <motion.span
+          className="now-orb-radar"
+          animate={{ scale: [1, 2.2], opacity: [0.55, 0] }}
+          transition={{ duration: 2.3, repeat: Infinity, ease: 'easeOut' }}
+        />
+        <span className="now-orb-core" />
+      </div>
+      <div className="now-line">
+        <motion.span
+          className="now-line-comet"
+          animate={{ x: ['-100%', '380%'] }}
+          transition={{
+            duration: 3.4,
+            repeat: Infinity,
+            ease: 'easeInOut',
+            repeatDelay: 1.2,
           }}
         />
       </div>
-      <div
-        className="now-line"
-        style={{
-          background: `linear-gradient(90deg, ${activePalette.primary}, ${activePalette.secondary}44)`,
-          boxShadow: `0 0 8px ${activePalette.primary}77`,
-        }}
-      />
-      <span
-        className="now-time-tag num-font"
-        style={{
-          color: activePalette.primary,
-          borderColor: `${activePalette.primary}66`,
-        }}
-      >
-        {nowHHMM}
-      </span>
+      <span className="now-time-tag num-font">{nowHHMM}</span>
     </motion.div>
   );
 
@@ -565,364 +524,390 @@ export const App: React.FC = () => {
 
   return (
     <div className="app-stage">
-      <div className="phone-frame">
+      <div className="phone-frame" ref={phoneRef}>
         <FluidBackground
-          palette={activePalette}
-          pulseBoost={
-            Boolean(ongoingItem) || addSheetOpen || addChecklistSheetOpen
-          }
+          ripples={ripples}
+          isActiveNow={Boolean(ongoingItem)}
         />
 
         <div className="screen-content">
           {/* Top Read-Only Glance Header (Zero buttons at top) */}
           <header className="status-glance">
             <div className="glance-date-group">
-              {viewMode === 'checklist' ? (
-                <div className="glance-checklist-counts">
-                  <span
-                    className="glance-status-chip"
-                    style={{
-                      borderColor: `${activePalette.primary}55`,
-                      color: activePalette.primary,
-                    }}
+              <AnimatePresence mode="wait" initial={false}>
+                {viewMode === 'checklist' ? (
+                  <motion.div
+                    key="glance-checklist"
+                    className="glance-checklist-counts"
+                    initial={{ opacity: 0, y: 8, filter: 'blur(4px)' }}
+                    animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                    exit={{ opacity: 0, y: -8, filter: 'blur(4px)' }}
+                    transition={{ duration: 0.22, ease: 'easeOut' }}
                   >
-                    <span>未実施</span>
-                    <span className="num-font">{totalTodoCount}</span>
-                  </span>
-                  <span className="glance-status-chip">
-                    <span style={{ opacity: 0.72 }}>実施済</span>
-                    <span className="num-font" style={{ opacity: 0.85 }}>
-                      {totalDoneCount}
+                    <span className="glance-status-chip is-primary-chip">
+                      <span>未実施</span>
+                      <span className="num-font">{totalTodoCount}</span>
                     </span>
-                  </span>
-                </div>
-              ) : activePattern ? (
-                <div className="glance-pattern-badge">{activePattern.name}</div>
-              ) : (
-                <>
-                  <span className="glance-date-main num-font">
-                    {showYear
-                      ? `${dispDate.year}.${dispDate.monthDay}`
-                      : dispDate.monthDay}
-                  </span>
-                  <span className="glance-weekday-pill">{dispDate.weekday}</span>
-                </>
-              )}
+                    <span className="glance-status-chip">
+                      <span style={{ opacity: 0.65 }}>実施済</span>
+                      <span className="num-font" style={{ opacity: 0.8 }}>
+                        {totalDoneCount}
+                      </span>
+                    </span>
+                  </motion.div>
+                ) : activePattern ? (
+                  <motion.div
+                    key={`pat-${activePattern.id}`}
+                    className="glance-pattern-badge"
+                    initial={{ opacity: 0, y: 8, filter: 'blur(4px)' }}
+                    animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                    exit={{ opacity: 0, y: -8, filter: 'blur(4px)' }}
+                    transition={{ duration: 0.22, ease: 'easeOut' }}
+                  >
+                    {activePattern.name}
+                  </motion.div>
+                ) : (
+                  <motion.div
+                    key={selectedDate}
+                    className="glance-date-animated"
+                    initial={{
+                      opacity: 0,
+                      x: dateDirection * 18,
+                      filter: 'blur(4px)',
+                    }}
+                    animate={{ opacity: 1, x: 0, filter: 'blur(0px)' }}
+                    exit={{
+                      opacity: 0,
+                      x: dateDirection * -18,
+                      filter: 'blur(4px)',
+                    }}
+                    transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                  >
+                    <span className="glance-date-main num-font">
+                      {showYear
+                        ? `${dispDate.year}.${dispDate.monthDay}`
+                        : dispDate.monthDay}
+                    </span>
+                    <span className="glance-weekday-pill">
+                      {dispDate.weekday}
+                    </span>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
 
             <div className="glance-right-meta">
               <div className="live-clock-chip num-font">
-                <span
+                <motion.span
                   className="live-dot"
-                  style={{
-                    color: activePalette.primary,
-                    background: activePalette.primary,
-                  }}
+                  animate={{ opacity: [0.4, 1, 0.4] }}
+                  transition={{ duration: 2.4, repeat: Infinity, ease: 'easeInOut' }}
                 />
                 <span>{nowHHMM}</span>
               </div>
             </div>
           </header>
 
-          {/* Main Scrollable Content: Schedule Timeline OR Checklist */}
+          {/* Main Scrollable Content with Directional Spring Transitions */}
           <main
             className="timeline-scroll"
             onClick={() => setSelectedItemId(null)}
           >
-            {viewMode === 'schedule' ? (
-              <LayoutGroup id="schedule-group">
-                <div className="timeline-list">
-                  {visibleItems.length > 0 && <div className="timeline-spine" />}
+            <AnimatePresence mode="wait" initial={false}>
+              {viewMode === 'schedule' ? (
+                <motion.div
+                  key={`sched-${activePattern ? activePattern.id : selectedDate}`}
+                  initial={{
+                    opacity: 0,
+                    x: dateDirection * 22,
+                    filter: 'blur(5px)',
+                  }}
+                  animate={{ opacity: 1, x: 0, filter: 'blur(0px)' }}
+                  exit={{
+                    opacity: 0,
+                    x: dateDirection * -22,
+                    filter: 'blur(5px)',
+                  }}
+                  transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
+                >
+                  <LayoutGroup id="schedule-group">
+                    <div className="timeline-list">
+                      {visibleItems.length > 0 && (
+                        <div className="timeline-spine" />
+                      )}
 
-                  {visibleItems.length === 0 ? (
-                    <>
-                      {nowIndicatorIndex === 0 && renderNowIndicator()}
-                      <motion.div
-                        layout
-                        initial={{ opacity: 0, y: 10 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        className="empty-slot-placeholder"
-                      >
-                        <button
-                          type="button"
-                          className="empty-add-trigger"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setAddSheetOpen(true);
-                          }}
-                          style={{
-                            borderColor: `${activePalette.primary}55`,
-                            color: activePalette.primary,
-                          }}
-                        >
-                          <Plus size={18} />
-                          追加
-                        </button>
-                      </motion.div>
-                    </>
-                  ) : (
-                    <AnimatePresence initial={false}>
-                      {visibleItems.map((item, idx) => {
-                        const rawCat = categoryMap.get(item.categoryId);
-                        const cat = rawCat && !rawCat.hidden ? rawCat : undefined;
-                        const sMin = timeToMinutes(item.startTime);
-                        const eMin = timeToMinutes(item.endTime);
-                        const isActiveNow =
-                          showLiveTimeline &&
-                          !item.completed &&
-                          eMin > sMin &&
-                          nowMinutes >= sMin &&
-                          nowMinutes < eMin;
-                        const progress =
-                          isActiveNow && eMin > sMin
-                            ? (nowMinutes - sMin) / (eMin - sMin)
-                            : 0;
-
-                        return (
-                          <React.Fragment key={item.id}>
-                            {nowIndicatorIndex === idx && renderNowIndicator()}
-                            <TimelineCard
-                              item={item}
-                              category={cat}
-                              categories={data.categories}
-                              isSelected={selectedItemId === item.id}
-                              isActiveNow={isActiveNow}
-                              activeProgress={progress}
-                              onSelect={() => setSelectedItemId(item.id)}
-                              onToggleComplete={() =>
-                                handleToggleComplete(item.id)
-                              }
-                              onUpdate={handleUpdateItem}
-                              onDelete={() => handleDeleteItem(item.id)}
-                              onAddCategory={handleAddCategory}
-                              onPreviewPalette={setPreviewPalette}
-                            />
-                          </React.Fragment>
-                        );
-                      })}
-                      {nowIndicatorIndex === visibleItems.length &&
-                        renderNowIndicator()}
-                    </AnimatePresence>
-                  )}
-                </div>
-              </LayoutGroup>
-            ) : (
-              <LayoutGroup id="checklist-group">
-                <div className="timeline-list">
-                  {showChecklistEmpty ? (
-                    <motion.div
-                      layout
-                      initial={{ opacity: 0, y: 10 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      className="empty-slot-placeholder"
-                    >
-                      <button
-                        type="button"
-                        className="empty-add-trigger"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setAddChecklistSheetOpen(true);
-                        }}
-                        style={{
-                          borderColor: `${activePalette.primary}55`,
-                          color: activePalette.primary,
-                        }}
-                      >
-                        <Plus size={18} />
-                        追加
-                      </button>
-                    </motion.div>
-                  ) : (
-                    <AnimatePresence initial={false}>
-                      {checklistStatusFilter !== 'done' &&
-                        todoChecklistItems.map((item) => {
-                          const rawCat = categoryMap.get(item.categoryId);
-                          return (
-                            <ChecklistCard
-                              key={item.id}
-                              item={item}
-                              category={rawCat && !rawCat.hidden ? rawCat : undefined}
-                              categories={data.categories}
-                              isSelected={selectedItemId === item.id}
-                              onSelect={() => setSelectedItemId(item.id)}
-                              onToggleComplete={() =>
-                                handleToggleChecklistComplete(item.id)
-                              }
-                              onUpdate={handleUpdateChecklistItem}
-                              onDelete={() => handleDeleteChecklistItem(item.id)}
-                              onAddCategory={handleAddCategory}
-                              onPreviewPalette={setPreviewPalette}
-                            />
-                          );
-                        })}
-
-                      {checklistStatusFilter === 'all' &&
-                        doneChecklistItems.length > 0 && (
+                      {visibleItems.length === 0 ? (
+                        <>
+                          {nowIndicatorIndex === 0 && renderNowIndicator()}
                           <motion.div
-                            key="done-section-divider"
                             layout
-                            initial={{ opacity: 0 }}
-                            animate={{ opacity: 1 }}
-                            exit={{ opacity: 0 }}
-                            className="checklist-section-divider"
+                            initial={{ opacity: 0, scale: 0.96 }}
+                            animate={{ opacity: 1, scale: 1 }}
+                            transition={SPRING}
+                            className="empty-slot-placeholder"
                           >
-                            <span>実施済</span>
-                            <span className="num-font">
-                              {doneChecklistItems.length}
-                            </span>
+                            <motion.button
+                              type="button"
+                              whileTap={{ scale: 0.94 }}
+                              className="empty-add-trigger"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                emitRipple(e.clientX, e.clientY);
+                                setAddSheetOpen(true);
+                              }}
+                            >
+                              <Plus size={18} />
+                              追加
+                            </motion.button>
                           </motion.div>
-                        )}
+                        </>
+                      ) : (
+                        <AnimatePresence initial={false}>
+                          {visibleItems.map((item, idx) => {
+                            const rawCat = categoryMap.get(item.categoryId);
+                            const cat =
+                              rawCat && !rawCat.hidden ? rawCat : undefined;
+                            const sMin = timeToMinutes(item.startTime);
+                            const eMin = timeToMinutes(item.endTime);
+                            const isActiveNow =
+                              showLiveTimeline &&
+                              !item.completed &&
+                              eMin > sMin &&
+                              nowMinutes >= sMin &&
+                              nowMinutes < eMin;
+                            const progress =
+                              isActiveNow && eMin > sMin
+                                ? (nowMinutes - sMin) / (eMin - sMin)
+                                : 0;
 
-                      {checklistStatusFilter !== 'todo' &&
-                        doneChecklistItems.map((item) => {
-                          const rawCat = categoryMap.get(item.categoryId);
-                          return (
-                            <ChecklistCard
-                              key={item.id}
-                              item={item}
-                              category={rawCat && !rawCat.hidden ? rawCat : undefined}
-                              categories={data.categories}
-                              isSelected={selectedItemId === item.id}
-                              onSelect={() => setSelectedItemId(item.id)}
-                              onToggleComplete={() =>
-                                handleToggleChecklistComplete(item.id)
-                              }
-                              onUpdate={handleUpdateChecklistItem}
-                              onDelete={() => handleDeleteChecklistItem(item.id)}
-                              onAddCategory={handleAddCategory}
-                              onPreviewPalette={setPreviewPalette}
-                            />
-                          );
-                        })}
-                    </AnimatePresence>
-                  )}
-                </div>
-              </LayoutGroup>
-            )}
+                            return (
+                              <React.Fragment key={item.id}>
+                                {nowIndicatorIndex === idx &&
+                                  renderNowIndicator()}
+                                <TimelineCard
+                                  item={item}
+                                  category={cat}
+                                  categories={data.categories}
+                                  isSelected={selectedItemId === item.id}
+                                  isActiveNow={isActiveNow}
+                                  activeProgress={progress}
+                                  onSelect={() => setSelectedItemId(item.id)}
+                                  onToggleComplete={() =>
+                                    handleToggleComplete(item.id)
+                                  }
+                                  onUpdate={handleUpdateItem}
+                                  onDelete={() => handleDeleteItem(item.id)}
+                                  onAddCategory={handleAddCategory}
+                                  onPreviewPalette={setPreviewPalette}
+                                />
+                              </React.Fragment>
+                            );
+                          })}
+                          {nowIndicatorIndex === visibleItems.length &&
+                            renderNowIndicator()}
+                        </AnimatePresence>
+                      )}
+                    </div>
+                  </LayoutGroup>
+                </motion.div>
+              ) : (
+                <motion.div
+                  key="checklist-view"
+                  initial={{ opacity: 0, x: 24, filter: 'blur(5px)' }}
+                  animate={{ opacity: 1, x: 0, filter: 'blur(0px)' }}
+                  exit={{ opacity: 0, x: 24, filter: 'blur(5px)' }}
+                  transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
+                >
+                  <LayoutGroup id="checklist-group">
+                    <div className="timeline-list">
+                      {showChecklistEmpty ? (
+                        <motion.div
+                          layout
+                          initial={{ opacity: 0, scale: 0.96 }}
+                          animate={{ opacity: 1, scale: 1 }}
+                          transition={SPRING}
+                          className="empty-slot-placeholder"
+                        >
+                          <motion.button
+                            type="button"
+                            whileTap={{ scale: 0.94 }}
+                            className="empty-add-trigger"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              emitRipple(e.clientX, e.clientY);
+                              setAddChecklistSheetOpen(true);
+                            }}
+                          >
+                            <Plus size={18} />
+                            追加
+                          </motion.button>
+                        </motion.div>
+                      ) : (
+                        <AnimatePresence initial={false}>
+                          {checklistStatusFilter !== 'done' &&
+                            todoChecklistItems.map((item) => {
+                              const rawCat = categoryMap.get(item.categoryId);
+                              return (
+                                <ChecklistCard
+                                  key={item.id}
+                                  item={item}
+                                  category={
+                                    rawCat && !rawCat.hidden
+                                      ? rawCat
+                                      : undefined
+                                  }
+                                  categories={data.categories}
+                                  isSelected={selectedItemId === item.id}
+                                  onSelect={() => setSelectedItemId(item.id)}
+                                  onToggleComplete={() =>
+                                    handleToggleChecklistComplete(item.id)
+                                  }
+                                  onUpdate={handleUpdateChecklistItem}
+                                  onDelete={() =>
+                                    handleDeleteChecklistItem(item.id)
+                                  }
+                                  onAddCategory={handleAddCategory}
+                                  onPreviewPalette={setPreviewPalette}
+                                />
+                              );
+                            })}
+
+                          {checklistStatusFilter === 'all' &&
+                            doneChecklistItems.length > 0 && (
+                              <motion.div
+                                key="done-section-divider"
+                                layout
+                                initial={{ opacity: 0 }}
+                                animate={{ opacity: 1 }}
+                                exit={{ opacity: 0 }}
+                                className="checklist-section-divider"
+                              >
+                                <span>実施済</span>
+                                <span className="num-font">
+                                  {doneChecklistItems.length}
+                                </span>
+                              </motion.div>
+                            )}
+
+                          {checklistStatusFilter !== 'todo' &&
+                            doneChecklistItems.map((item) => {
+                              const rawCat = categoryMap.get(item.categoryId);
+                              return (
+                                <ChecklistCard
+                                  key={item.id}
+                                  item={item}
+                                  category={
+                                    rawCat && !rawCat.hidden
+                                      ? rawCat
+                                      : undefined
+                                  }
+                                  categories={data.categories}
+                                  isSelected={selectedItemId === item.id}
+                                  onSelect={() => setSelectedItemId(item.id)}
+                                  onToggleComplete={() =>
+                                    handleToggleChecklistComplete(item.id)
+                                  }
+                                  onUpdate={handleUpdateChecklistItem}
+                                  onDelete={() =>
+                                    handleDeleteChecklistItem(item.id)
+                                  }
+                                  onAddCategory={handleAddCategory}
+                                  onPreviewPalette={setPreviewPalette}
+                                />
+                              );
+                            })}
+                        </AnimatePresence>
+                      )}
+                    </div>
+                  </LayoutGroup>
+                </motion.div>
+              )}
+            </AnimatePresence>
           </main>
 
           {/* Bottom Thumb Zone Controls */}
           <div className="thumb-zone-dock">
-            {/* Filter Pills Strip (Status + Categories in Checklist mode; Categories in Schedule mode) */}
+            {/* Filter Pills Strip */}
             <div className="category-strip">
               {viewMode === 'checklist' ? (
                 <>
-                  <button
+                  <motion.button
                     type="button"
-                    className="cat-filter-pill"
+                    whileTap={{ scale: 0.93 }}
+                    className={`cat-filter-pill ${checklistStatusFilter === 'all' ? 'is-active-pill' : ''}`}
                     onClick={() => setChecklistStatusFilter('all')}
-                    style={
-                      checklistStatusFilter === 'all'
-                        ? {
-                            borderColor: 'rgba(255, 255, 255, 0.48)',
-                            background: 'rgba(255, 255, 255, 0.16)',
-                          }
-                        : undefined
-                    }
                   >
                     すべて
-                  </button>
-                  <button
+                  </motion.button>
+                  <motion.button
                     type="button"
-                    className="cat-filter-pill"
+                    whileTap={{ scale: 0.93 }}
+                    className={`cat-filter-pill ${checklistStatusFilter === 'todo' ? 'is-active-pill' : ''}`}
                     onClick={() => setChecklistStatusFilter('todo')}
-                    style={
-                      checklistStatusFilter === 'todo'
-                        ? {
-                            borderColor: activePalette.primary,
-                            background: `${activePalette.primary}26`,
-                            color: activePalette.primary,
-                          }
-                        : undefined
-                    }
                   >
                     <span>未実施</span>
                     <span className="num-font" style={{ opacity: 0.85 }}>
                       {totalTodoCount}
                     </span>
-                  </button>
-                  <button
+                  </motion.button>
+                  <motion.button
                     type="button"
-                    className="cat-filter-pill"
+                    whileTap={{ scale: 0.93 }}
+                    className={`cat-filter-pill ${checklistStatusFilter === 'done' ? 'is-active-pill' : ''}`}
                     onClick={() => setChecklistStatusFilter('done')}
-                    style={
-                      checklistStatusFilter === 'done'
-                        ? {
-                            borderColor: 'rgba(255, 255, 255, 0.48)',
-                            background: 'rgba(255, 255, 255, 0.16)',
-                          }
-                        : undefined
-                    }
                   >
                     <span>実施済</span>
                     <span className="num-font" style={{ opacity: 0.75 }}>
                       {totalDoneCount}
                     </span>
-                  </button>
+                  </motion.button>
                   <span className="strip-divider" />
                 </>
               ) : (
-                <button
+                <motion.button
                   type="button"
-                  className="cat-filter-pill"
+                  whileTap={{ scale: 0.93 }}
+                  className={`cat-filter-pill ${categoryFilterId === 'all' ? 'is-active-pill' : ''}`}
                   onClick={() => setCategoryFilterId('all')}
-                  style={
-                    categoryFilterId === 'all'
-                      ? {
-                          borderColor: 'rgba(255, 255, 255, 0.48)',
-                          background: 'rgba(255, 255, 255, 0.16)',
-                        }
-                      : undefined
-                  }
                 >
                   すべて
-                </button>
+                </motion.button>
               )}
 
               {visibleCategories.map((cat) => {
                 const pal = getPaletteById(cat.paletteId);
                 const active = categoryFilterId === cat.id;
                 return (
-                  <button
+                  <motion.button
                     key={cat.id}
                     type="button"
-                    className="cat-filter-pill"
+                    whileTap={{ scale: 0.93 }}
+                    className={`cat-filter-pill ${active ? 'is-active-pill' : ''}`}
                     onClick={() =>
                       setCategoryFilterId((prev) =>
                         prev === cat.id ? 'all' : cat.id
                       )
                     }
-                    style={
-                      active
-                        ? {
-                            borderColor: pal.primary,
-                            background: `linear-gradient(135deg, ${pal.primary}2e, ${pal.secondary}2e)`,
-                            boxShadow: `0 0 16px ${pal.primary}36`,
-                          }
-                        : undefined
-                    }
                   >
                     <span
                       className="cat-dot"
-                      style={{
-                        background: `linear-gradient(135deg, ${pal.primary}, ${pal.secondary})`,
-                        boxShadow: `0 0 8px ${pal.primary}`,
-                      }}
+                      style={{ background: pal.primary }}
                     />
                     <span>{cat.name}</span>
-                  </button>
+                  </motion.button>
                 );
               })}
 
-              <button
+              <motion.button
                 type="button"
+                whileTap={{ scale: 0.93 }}
                 className="cat-filter-pill"
                 onClick={() => setCategorySheetOpen(true)}
                 aria-label="カテゴリー編集"
               >
                 <Tag size={13} />
                 <span>編集</span>
-              </button>
+              </motion.button>
             </div>
 
             {/* Main One-Handed Floating Glass Action Bar */}
@@ -930,109 +915,98 @@ export const App: React.FC = () => {
               {viewMode === 'schedule' ? (
                 <>
                   {activePattern ? (
-                    <button
+                    <motion.button
                       type="button"
+                      whileTap={{ scale: 0.94 }}
                       className="dock-secondary-btn"
                       onClick={() => setActivePatternId(null)}
                     >
                       <ArrowLeft size={16} />
                       戻る
-                    </button>
+                    </motion.button>
                   ) : (
                     <div className="date-stepper-capsule">
-                      <button
+                      <motion.button
                         type="button"
+                        whileTap={{ scale: 0.88 }}
                         className="icon-round-btn"
-                        onClick={() =>
-                          setSelectedDate((d) => shiftDateKey(d, -1))
-                        }
+                        onClick={(e) => handleStepDate(-1, e)}
                         aria-label="前日"
                       >
                         <ChevronLeft size={18} />
-                      </button>
-                      <button
+                      </motion.button>
+                      <motion.button
                         type="button"
+                        whileTap={{ scale: 0.95 }}
                         className="date-center-btn"
                         onClick={() => setDateSheetOpen(true)}
                       >
                         <span className="num-font">{dispDate.monthDay}</span>
-                        <span style={{ fontSize: '0.78rem', opacity: 0.78 }}>
+                        <span style={{ fontSize: '0.78rem', opacity: 0.72 }}>
                           {dispDate.weekday}
                         </span>
-                      </button>
-                      <button
+                      </motion.button>
+                      <motion.button
                         type="button"
+                        whileTap={{ scale: 0.88 }}
                         className="icon-round-btn"
-                        onClick={() =>
-                          setSelectedDate((d) => shiftDateKey(d, 1))
-                        }
+                        onClick={(e) => handleStepDate(1, e)}
                         aria-label="翌日"
                       >
                         <ChevronRight size={18} />
-                      </button>
+                      </motion.button>
                     </div>
                   )}
 
-                  <button
+                  <motion.button
                     type="button"
-                    className="dock-secondary-btn"
+                    whileTap={{ scale: 0.94 }}
+                    className={`dock-secondary-btn ${activePattern ? 'is-active-dock-btn' : ''}`}
                     onClick={() => setPatternSheetOpen(true)}
-                    style={
-                      activePattern
-                        ? {
-                            borderColor: `${activePalette.primary}66`,
-                            color: activePalette.primary,
-                          }
-                        : undefined
-                    }
                   >
                     <Layers size={15} />
                     パターン
-                  </button>
+                  </motion.button>
 
-                  <button
+                  <motion.button
                     type="button"
+                    whileTap={{ scale: 0.95 }}
                     className="dock-primary-add-btn"
-                    onClick={() => setAddSheetOpen(true)}
-                    style={{
-                      background: `linear-gradient(135deg, ${activePalette.primary}, ${activePalette.secondary})`,
-                      boxShadow: `0 8px 24px ${activePalette.primary}40`,
+                    onClick={(e) => {
+                      emitRipple(e.clientX, e.clientY);
+                      setAddSheetOpen(true);
                     }}
                   >
                     <Plus size={18} strokeWidth={2.7} />
                     追加
-                  </button>
+                  </motion.button>
                 </>
               ) : (
                 <>
                   {totalDoneCount > 0 && (
-                    <button
+                    <motion.button
                       type="button"
-                      className="dock-secondary-btn"
+                      whileTap={{ scale: 0.94 }}
+                      className="dock-secondary-btn subtle-danger"
                       onClick={handleClearCompletedChecklist}
-                      style={{
-                        color: '#fda4af',
-                        borderColor: 'rgba(251, 113, 133, 0.25)',
-                        background: 'rgba(244, 63, 94, 0.1)',
-                      }}
                     >
                       <Trash2 size={14} />
                       実施済を削除
-                    </button>
+                    </motion.button>
                   )}
 
-                  <button
+                  <motion.button
                     type="button"
+                    whileTap={{ scale: 0.95 }}
                     className="dock-primary-add-btn"
-                    onClick={() => setAddChecklistSheetOpen(true)}
-                    style={{
-                      background: `linear-gradient(135deg, ${activePalette.primary}, ${activePalette.secondary})`,
-                      boxShadow: `0 8px 24px ${activePalette.primary}40`,
+                    onClick={(e) => {
+                      emitRipple(e.clientX, e.clientY);
+                      setAddChecklistSheetOpen(true);
                     }}
                   >
                     <Plus size={18} strokeWidth={2.7} />
                     追加
-                  </button>
+                  </motion.button>
                 </>
               )}
             </div>
@@ -1042,9 +1016,13 @@ export const App: React.FC = () => {
               <button
                 type="button"
                 className={`mode-tab-btn ${viewMode === 'schedule' ? 'active' : ''}`}
-                onClick={() => {
-                  setViewMode('schedule');
-                  setSelectedItemId(null);
+                onClick={(e) => {
+                  if (viewMode !== 'schedule') {
+                    setDateDirection(-1);
+                    setViewMode('schedule');
+                    setSelectedItemId(null);
+                    emitRipple(e.clientX, e.clientY);
+                  }
                 }}
               >
                 {viewMode === 'schedule' && (
@@ -1061,9 +1039,12 @@ export const App: React.FC = () => {
               <button
                 type="button"
                 className={`mode-tab-btn ${viewMode === 'checklist' ? 'active' : ''}`}
-                onClick={() => {
-                  setViewMode('checklist');
-                  setSelectedItemId(null);
+                onClick={(e) => {
+                  if (viewMode !== 'checklist') {
+                    setViewMode('checklist');
+                    setSelectedItemId(null);
+                    emitRipple(e.clientX, e.clientY);
+                  }
                 }}
               >
                 {viewMode === 'checklist' && (
@@ -1076,28 +1057,29 @@ export const App: React.FC = () => {
                 <ListChecks size={15} />
                 <span>チェック</span>
                 {totalTodoCount > 0 && (
-                  <span
+                  <motion.span
+                    key={totalTodoCount}
+                    initial={{ scale: 0.65 }}
+                    animate={{ scale: 1 }}
+                    transition={SPRING}
                     className="mode-badge num-font"
-                    style={{
-                      background: `linear-gradient(135deg, ${activePalette.primary}, ${activePalette.secondary})`,
-                    }}
                   >
                     {totalTodoCount}
-                  </span>
+                  </motion.span>
                 )}
               </button>
             </div>
           </div>
         </div>
 
-        {/* Bottom Sheets (All thumb-operated inside phone frame) */}
+        {/* Bottom Sheets */}
         <AddScheduleSheet
           open={addSheetOpen}
           initialStartTime={defaultStart}
           initialEndTime={defaultEnd}
           defaultCategoryId={defaultCategoryId}
           categories={data.categories}
-          accentPalette={activePalette}
+          accentPalette={DEFAULT_PALETTE}
           onClose={() => setAddSheetOpen(false)}
           onSave={handleAddSchedule}
           onAddCategory={handleAddCategory}
@@ -1108,7 +1090,7 @@ export const App: React.FC = () => {
           open={addChecklistSheetOpen}
           defaultCategoryId={defaultCategoryId}
           categories={data.categories}
-          accentPalette={activePalette}
+          accentPalette={DEFAULT_PALETTE}
           onClose={() => setAddChecklistSheetOpen(false)}
           onSave={handleAddChecklist}
           onAddCategory={handleAddCategory}
@@ -1119,7 +1101,7 @@ export const App: React.FC = () => {
           open={patternSheetOpen}
           patterns={data.patterns}
           activePatternId={activePatternId}
-          accentPalette={activePalette}
+          accentPalette={DEFAULT_PALETTE}
           onClose={() => setPatternSheetOpen(false)}
           onApplyPatternToDate={handleApplyPatternToDate}
           onEditPattern={(id) => setActivePatternId(id)}
@@ -1131,7 +1113,7 @@ export const App: React.FC = () => {
         <CategorySheet
           open={categorySheetOpen}
           categories={data.categories}
-          accentPalette={activePalette}
+          accentPalette={DEFAULT_PALETTE}
           onClose={() => setCategorySheetOpen(false)}
           onAddCategory={handleAddCategory}
           onUpdateCategory={handleUpdateCategory}
@@ -1144,9 +1126,12 @@ export const App: React.FC = () => {
           open={dateSheetOpen}
           selectedDate={selectedDate}
           todayKey={todayKey}
-          accentPalette={activePalette}
+          accentPalette={DEFAULT_PALETTE}
           onClose={() => setDateSheetOpen(false)}
-          onSelectDate={(dKey) => setSelectedDate(dKey)}
+          onSelectDate={(dKey) => {
+            setDateDirection(dKey >= selectedDate ? 1 : -1);
+            setSelectedDate(dKey);
+          }}
         />
       </div>
     </div>

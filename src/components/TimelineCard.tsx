@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Check, Pencil, Trash2, X } from 'lucide-react';
 import {
@@ -8,6 +8,7 @@ import {
   getPaletteById,
 } from '../types';
 import { ScheduleDraft, ScheduleEditorFields } from './ScheduleEditorFields';
+import { CheckNodeButton, GlassSheenSweep } from './MotionEffects';
 
 interface TimelineCardProps {
   item: ScheduleItem;
@@ -24,7 +25,7 @@ interface TimelineCardProps {
   onPreviewPalette: (palette: ColorPalette) => void;
 }
 
-const SPRING = { type: 'spring' as const, stiffness: 320, damping: 28 };
+const SPRING = { type: 'spring' as const, stiffness: 360, damping: 29 };
 
 export const TimelineCard: React.FC<TimelineCardProps> = ({
   item,
@@ -41,6 +42,9 @@ export const TimelineCard: React.FC<TimelineCardProps> = ({
   onPreviewPalette,
 }) => {
   const [isEditing, setIsEditing] = useState(false);
+  const [sheenKey, setSheenKey] = useState(0);
+  const prevCompleted = useRef(item.completed);
+
   const [draft, setDraft] = useState<ScheduleDraft>({
     startTime: item.startTime,
     endTime: item.endTime,
@@ -50,6 +54,13 @@ export const TimelineCard: React.FC<TimelineCardProps> = ({
   });
 
   const palette = getPaletteById(category?.paletteId);
+
+  useEffect(() => {
+    if (prevCompleted.current !== item.completed) {
+      setSheenKey((k) => k + 1);
+      prevCompleted.current = item.completed;
+    }
+  }, [item.completed]);
 
   const startEdit = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -76,93 +87,58 @@ export const TimelineCard: React.FC<TimelineCardProps> = ({
       memo: draft.memo,
     });
     setIsEditing(false);
+    setSheenKey((k) => k + 1);
   };
-
-  const cardBorderColor = isActiveNow
-    ? `${palette.primary}aa`
-    : isSelected
-      ? `${palette.primary}66`
-      : 'rgba(255, 255, 255, 0.13)';
-
-  const cardBoxShadow = isActiveNow
-    ? `0 14px 36px rgba(0, 0, 0, 0.45), 0 0 26px ${palette.primary}38, inset 0 1px 0 rgba(255, 255, 255, 0.25)`
-    : isSelected
-      ? `0 14px 34px rgba(0, 0, 0, 0.42), 0 0 18px ${palette.primary}22, inset 0 1px 0 rgba(255, 255, 255, 0.2)`
-      : undefined;
 
   return (
     <motion.div
       layout
-      initial={{ opacity: 0, y: 16, scale: 0.97 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={{ opacity: 0, scale: 0.94, y: -8 }}
+      initial={{ opacity: 0, y: 18, scale: 0.96, filter: 'blur(4px)' }}
+      animate={{ opacity: 1, y: 0, scale: 1, filter: 'blur(0px)' }}
+      exit={{ opacity: 0, scale: 0.94, y: -10, filter: 'blur(4px)' }}
       transition={SPRING}
       className="timeline-item-row"
     >
-      {/* Left Timeline Completion Check Node */}
-      <button
-        type="button"
-        className="check-node-btn"
-        onClick={(e) => {
+      <CheckNodeButton
+        completed={item.completed}
+        isActiveNow={isActiveNow}
+        ariaLabel="完了"
+        onToggle={(e) => {
           e.stopPropagation();
           onToggleComplete();
         }}
-        aria-label="完了"
-        style={
-          item.completed
-            ? {
-                background: `linear-gradient(135deg, ${palette.primary}, ${palette.secondary})`,
-                borderColor: palette.primary,
-                color: '#05070e',
-                boxShadow: `0 0 14px ${palette.primary}66`,
-              }
-            : isActiveNow
-              ? {
-                  borderColor: palette.primary,
-                  boxShadow: `0 0 14px ${palette.primary}55`,
-                }
-              : undefined
-        }
-      >
-        {item.completed ? (
-          <Check size={17} strokeWidth={3} />
-        ) : (
-          <span
-            style={{
-              width: isActiveNow ? 9 : 7,
-              height: isActiveNow ? 9 : 7,
-              borderRadius: '50%',
-              background: isActiveNow
-                ? palette.primary
-                : 'rgba(255, 255, 255, 0.28)',
-              boxShadow: isActiveNow ? `0 0 10px ${palette.primary}` : 'none',
-            }}
-          />
-        )}
-      </button>
+      />
 
-      {/* Glass Schedule Surface */}
       <motion.div
         layout
         transition={SPRING}
-        onClick={onSelect}
-        className={`glass-card ${item.completed && !isEditing ? 'is-completed' : ''}`}
-        style={{
-          borderColor: cardBorderColor,
-          boxShadow: cardBoxShadow,
+        whileTap={!isEditing ? { scale: 0.985 } : undefined}
+        onClick={() => {
+          setSheenKey((k) => k + 1);
+          onSelect();
         }}
+        className={`glass-card ${item.completed && !isEditing ? 'is-completed' : ''} ${isActiveNow ? 'is-active-now' : ''} ${isSelected ? 'is-selected' : ''}`}
       >
+        {/* Specular Light Sweep on Interaction */}
+        <GlassSheenSweep triggerKey={sheenKey} />
+
+        {/* Ongoing Schedule Orbiting Specular Rim */}
+        {isActiveNow && <div className="active-border-beam" />}
+
+        {/* Subtle minimal left indicator */}
         <div
           className="glass-card-accent-bar"
           style={{
-            background: `linear-gradient(180deg, ${palette.primary}, ${palette.secondary})`,
-            boxShadow: isActiveNow ? `0 0 12px ${palette.primary}` : 'none',
+            background: category ? palette.primary : 'rgba(255, 255, 255, 0.35)',
+            opacity: item.completed ? 0.3 : isActiveNow ? 0.95 : 0.6,
           }}
         />
 
         {isEditing ? (
           <motion.div
             layout
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
             style={{ display: 'flex', flexDirection: 'column', gap: 10 }}
             onClick={(e) => e.stopPropagation()}
           >
@@ -191,11 +167,7 @@ export const TimelineCard: React.FC<TimelineCardProps> = ({
               <button
                 type="button"
                 className="sheet-btn-save"
-                style={{
-                  height: 42,
-                  fontSize: '0.86rem',
-                  background: `linear-gradient(135deg, ${palette.primary}, ${palette.secondary})`,
-                }}
+                style={{ height: 42, fontSize: '0.86rem' }}
                 disabled={!draft.title.trim()}
                 onClick={handleSave}
               >
@@ -208,20 +180,13 @@ export const TimelineCard: React.FC<TimelineCardProps> = ({
           <>
             <div className="card-top-meta">
               <span
-                className="card-time-range num-font"
-                style={isActiveNow ? { color: palette.primary } : undefined}
+                className={`card-time-range num-font ${isActiveNow ? 'is-active-now' : ''}`}
               >
                 {isActiveNow && (
                   <motion.span
-                    animate={{ opacity: [0.45, 1, 0.45], scale: [0.9, 1.15, 0.9] }}
+                    className="active-live-indicator"
+                    animate={{ opacity: [0.35, 1, 0.35], scale: [0.85, 1.18, 0.85] }}
                     transition={{ duration: 2, repeat: Infinity, ease: 'easeInOut' }}
-                    style={{
-                      width: 7,
-                      height: 7,
-                      borderRadius: '50%',
-                      background: palette.primary,
-                      boxShadow: `0 0 10px ${palette.primary}`,
-                    }}
                   />
                 )}
                 <span>
@@ -230,58 +195,60 @@ export const TimelineCard: React.FC<TimelineCardProps> = ({
               </span>
 
               {category && (
-                <span
-                  className="card-category-pill"
-                  style={{
-                    color: palette.primary,
-                    borderColor: `${palette.primary}44`,
-                    background: `${palette.primary}16`,
-                  }}
-                >
-                  {category.name}
+                <span className="card-category-pill">
+                  <span
+                    className="cat-mini-dot"
+                    style={{ background: palette.primary }}
+                  />
+                  <span>{category.name}</span>
                 </span>
               )}
             </div>
 
-            <div className={`card-title ${item.completed ? 'is-completed' : ''}`}>
-              {item.title}
+            <div className="card-title-wrap">
+              <span className={`card-title ${item.completed ? 'is-completed' : ''}`}>
+                {item.title}
+                <motion.span
+                  className="animated-strike-line"
+                  initial={false}
+                  animate={{
+                    scaleX: item.completed ? 1 : 0,
+                    opacity: item.completed ? 1 : 0,
+                  }}
+                  transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+                />
+              </span>
             </div>
 
             {item.memo.length > 0 && <div className="card-memo">{item.memo}</div>}
 
             <div className="card-actions-row">
-              <button
+              <motion.button
                 type="button"
-                className="mini-action-btn"
+                whileTap={{ scale: 0.92 }}
+                className={`mini-action-btn ${item.completed ? 'is-done' : ''}`}
                 onClick={(e) => {
                   e.stopPropagation();
                   onToggleComplete();
                 }}
-                style={
-                  item.completed
-                    ? {
-                        color: palette.primary,
-                        borderColor: `${palette.primary}55`,
-                        background: `${palette.primary}18`,
-                      }
-                    : undefined
-                }
               >
                 <Check size={13} />
                 完了
-              </button>
+              </motion.button>
 
-              <button
+              <motion.button
                 type="button"
+                whileTap={{ scale: 0.92 }}
                 className="mini-action-btn"
                 onClick={startEdit}
               >
                 <Pencil size={13} />
                 編集
-              </button>
+              </motion.button>
 
-              <button
+              <motion.button
                 type="button"
+                whileTap={{ scale: 0.92 }}
                 className="mini-action-btn danger"
                 onClick={(e) => {
                   e.stopPropagation();
@@ -290,7 +257,7 @@ export const TimelineCard: React.FC<TimelineCardProps> = ({
               >
                 <Trash2 size={13} />
                 削除
-              </button>
+              </motion.button>
             </div>
 
             {isActiveNow && (
@@ -298,12 +265,10 @@ export const TimelineCard: React.FC<TimelineCardProps> = ({
                 <motion.div
                   className="active-progress-fill"
                   initial={{ width: 0 }}
-                  animate={{ width: `${Math.min(100, Math.max(4, activeProgress * 100))}%` }}
-                  transition={{ duration: 0.6, ease: 'easeOut' }}
-                  style={{
-                    background: `linear-gradient(90deg, ${palette.primary}, ${palette.secondary})`,
-                    boxShadow: `0 0 10px ${palette.primary}`,
+                  animate={{
+                    width: `${Math.min(100, Math.max(4, activeProgress * 100))}%`,
                   }}
+                  transition={{ duration: 0.6, ease: 'easeOut' }}
                 />
               </div>
             )}

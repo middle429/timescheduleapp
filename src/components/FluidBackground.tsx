@@ -1,119 +1,63 @@
 import React from 'react';
-import { motion } from 'framer-motion';
-import { ColorPalette } from '../types';
+import { AnimatePresence, motion } from 'framer-motion';
+
+export interface AmbientRipple {
+  id: number;
+  x: number; // percentage 0..100
+  y: number; // percentage 0..100
+}
 
 interface FluidBackgroundProps {
-  palette: ColorPalette;
-  pulseBoost?: boolean;
+  ripples?: AmbientRipple[];
+  isActiveNow?: boolean;
 }
 
 export const FluidBackground: React.FC<FluidBackgroundProps> = ({
-  palette,
-  pulseBoost = false,
+  ripples = [],
+  isActiveNow = false,
 }) => {
   return (
     <div className="fluid-bg-root" aria-hidden="true">
-      {/* Deep ambient radial wash that shifts with active theme */}
+      {/* Minimal architectural dot grid */}
+      <div className="minimal-grid-layer" />
+
+      {/* Subtle monochrome breathing light beam */}
       <motion.div
-        className="fluid-ambient-wash"
+        className="minimal-light-beam"
         animate={{
-          background: `radial-gradient(circle at 22% 20%, ${palette.primary}24 0%, transparent 58%), radial-gradient(circle at 80% 72%, ${palette.secondary}26 0%, transparent 62%)`,
+          opacity: isActiveNow ? [0.32, 0.52, 0.32] : [0.2, 0.34, 0.2],
+          scale: [1, 1.06, 1],
+          rotate: [-2, 2, -2],
         }}
-        transition={{ duration: 0.9, ease: 'easeOut' }}
+        transition={{
+          duration: 11,
+          repeat: Infinity,
+          ease: 'easeInOut',
+        }}
       />
 
-      {/* SVG Gooey Filter + Organic Bioluminescent Metaballs */}
-      <svg
-        className="fluid-gooey-svg"
-        viewBox="0 0 420 860"
-        preserveAspectRatio="xMidYMid slice"
-      >
-        <defs>
-          <filter id="gooey-metaball-filter" x="-40%" y="-40%" width="180%" height="180%">
-            <feGaussianBlur in="SourceGraphic" stdDeviation="28" result="blur" />
-            <feColorMatrix
-              in="blur"
-              mode="matrix"
-              values="
-                1 0 0 0 0
-                0 1 0 0 0
-                0 0 1 0 0
-                0 0 0 23 -9"
-              result="goo"
+      {/* Interactive shockwave light ripples triggered on user actions */}
+      <div className="ambient-ripples-layer">
+        <AnimatePresence>
+          {ripples.map((r) => (
+            <motion.span
+              key={r.id}
+              className="ambient-ripple-ring"
+              style={{
+                left: `${r.x}%`,
+                top: `${r.y}%`,
+              }}
+              initial={{ width: 24, height: 24, opacity: 0.42 }}
+              animate={{ width: 540, height: 540, opacity: 0 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 1.15, ease: [0.16, 1, 0.3, 1] }}
             />
-            <feBlend in="SourceGraphic" in2="goo" />
-          </filter>
-        </defs>
+          ))}
+        </AnimatePresence>
+      </div>
 
-        <g filter="url(#gooey-metaball-filter)" opacity={pulseBoost ? 0.56 : 0.44}>
-          <motion.circle
-            r={105}
-            animate={{
-              fill: palette.primary,
-              cx: [95, 165, 115, 95],
-              cy: [165, 235, 310, 165],
-              scale: pulseBoost ? [1, 1.14, 0.96, 1] : [1, 1.07, 0.95, 1],
-            }}
-            transition={{
-              fill: { duration: 0.75, ease: 'easeInOut' },
-              cx: { duration: 15, repeat: Infinity, ease: 'easeInOut' },
-              cy: { duration: 17, repeat: Infinity, ease: 'easeInOut' },
-              scale: { duration: 9, repeat: Infinity, ease: 'easeInOut' },
-            }}
-          />
-
-          <motion.circle
-            r={92}
-            animate={{
-              fill: palette.secondary,
-              cx: [220, 145, 255, 220],
-              cy: [255, 195, 340, 255],
-              scale: [0.95, 1.12, 1.02, 0.95],
-            }}
-            transition={{
-              fill: { duration: 0.75, ease: 'easeInOut' },
-              cx: { duration: 13, repeat: Infinity, ease: 'easeInOut' },
-              cy: { duration: 16, repeat: Infinity, ease: 'easeInOut' },
-              scale: { duration: 11, repeat: Infinity, ease: 'easeInOut' },
-            }}
-          />
-
-          <motion.circle
-            r={112}
-            animate={{
-              fill: palette.secondary,
-              cx: [305, 235, 325, 305],
-              cy: [610, 520, 675, 610],
-              scale: [1.04, 0.92, 1.1, 1.04],
-            }}
-            transition={{
-              fill: { duration: 0.85, ease: 'easeInOut' },
-              cx: { duration: 18, repeat: Infinity, ease: 'easeInOut' },
-              cy: { duration: 14, repeat: Infinity, ease: 'easeInOut' },
-              scale: { duration: 12, repeat: Infinity, ease: 'easeInOut' },
-            }}
-          />
-
-          <motion.circle
-            r={78}
-            animate={{
-              fill: palette.primary,
-              cx: [240, 310, 195, 240],
-              cy: [555, 635, 490, 555],
-            }}
-            transition={{
-              fill: { duration: 0.85, ease: 'easeInOut' },
-              cx: { duration: 14, repeat: Infinity, ease: 'easeInOut' },
-              cy: { duration: 19, repeat: Infinity, ease: 'easeInOut' },
-            }}
-          />
-        </g>
-      </svg>
-
-      {/* Soft atmospheric diffusion layer over the gooey blobs */}
-      <div className="fluid-diffusion-veil" />
-
-      {/* Micro noise grain overlay */}
+      {/* Subtle vignette & fine tactile grain */}
+      <div className="minimal-vignette" />
       <div className="fluid-noise-overlay" />
     </div>
   );

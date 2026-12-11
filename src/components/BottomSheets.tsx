@@ -86,7 +86,6 @@ export const AddScheduleSheet: React.FC<AddScheduleSheetProps> = ({
   initialEndTime,
   defaultCategoryId,
   categories,
-  accentPalette,
   onClose,
   onSave,
   onAddCategory,
@@ -112,11 +111,6 @@ export const AddScheduleSheet: React.FC<AddScheduleSheetProps> = ({
     }
   }, [open, initialStartTime, initialEndTime, defaultCategoryId]);
 
-  const selectedCat = categories.find((c) => c.id === draft.categoryId);
-  const btnPalette = selectedCat
-    ? getPaletteById(selectedCat.paletteId)
-    : accentPalette;
-
   const handleConfirm = () => {
     if (!draft.title.trim()) return;
     onSave({
@@ -141,9 +135,6 @@ export const AddScheduleSheet: React.FC<AddScheduleSheetProps> = ({
             className="sheet-btn-save"
             disabled={!draft.title.trim()}
             onClick={handleConfirm}
-            style={{
-              background: `linear-gradient(135deg, ${btnPalette.primary}, ${btnPalette.secondary})`,
-            }}
           >
             <Check size={18} strokeWidth={2.6} />
             保存
@@ -181,7 +172,6 @@ export const PatternSheet: React.FC<PatternSheetProps> = ({
   open,
   patterns,
   activePatternId,
-  accentPalette,
   onClose,
   onApplyPatternToDate,
   onEditPattern,
@@ -213,15 +203,7 @@ export const PatternSheet: React.FC<PatternSheetProps> = ({
             return (
               <div
                 key={pat.id}
-                className="sheet-list-card"
-                style={
-                  isCurrentEditing
-                    ? {
-                        borderColor: `${accentPalette.primary}88`,
-                        background: `${accentPalette.primary}14`,
-                      }
-                    : undefined
-                }
+                className={`sheet-list-card ${isCurrentEditing ? 'is-selected-row' : ''}`}
               >
                 <div className="sheet-list-title">
                   <span
@@ -242,15 +224,10 @@ export const PatternSheet: React.FC<PatternSheetProps> = ({
                   {activePatternId === null && (
                     <button
                       type="button"
-                      className="mini-action-btn"
+                      className="mini-action-btn is-primary-subtle"
                       onClick={() => {
                         onApplyPatternToDate(pat.id);
                         onClose();
-                      }}
-                      style={{
-                        color: accentPalette.primary,
-                        borderColor: `${accentPalette.primary}55`,
-                        background: `${accentPalette.primary}16`,
                       }}
                     >
                       適用
@@ -315,7 +292,6 @@ export const PatternSheet: React.FC<PatternSheetProps> = ({
             style={{
               height: 42,
               fontSize: '0.84rem',
-              background: `linear-gradient(135deg, ${accentPalette.primary}, ${accentPalette.secondary})`,
             }}
             disabled={!newName.trim()}
             onClick={() => {
@@ -530,7 +506,6 @@ const CategoryRowItem: React.FC<CategoryRowProps> = ({
                 style={{
                   height: 38,
                   fontSize: '0.82rem',
-                  background: `linear-gradient(135deg, ${pal.primary}, ${pal.secondary})`,
                 }}
                 disabled={!editName.trim()}
                 onClick={saveEdit}
@@ -574,8 +549,6 @@ export const CategorySheet: React.FC<CategorySheetProps> = ({
   useEffect(() => {
     if (open) setName('');
   }, [open]);
-
-  const activePal = getPaletteById(paletteId);
 
   const handleMove = (index: number, delta: -1 | 1) => {
     const target = index + delta;
@@ -652,7 +625,6 @@ export const CategorySheet: React.FC<CategorySheetProps> = ({
             height: 44,
             width: '100%',
             flex: 'none',
-            background: `linear-gradient(135deg, ${activePal.primary}, ${activePal.secondary})`,
           }}
           disabled={!name.trim()}
           onClick={() => {
@@ -684,7 +656,6 @@ export const DateSheet: React.FC<DateSheetProps> = ({
   open,
   selectedDate,
   todayKey,
-  accentPalette,
   onClose,
   onSelectDate,
 }) => {
@@ -706,9 +677,6 @@ export const DateSheet: React.FC<DateSheetProps> = ({
             <button
               type="button"
               className="sheet-btn-save"
-              style={{
-                background: `linear-gradient(135deg, ${accentPalette.primary}, ${accentPalette.secondary})`,
-              }}
               onClick={() => {
                 onSelectDate(todayKey);
                 onClose();
@@ -732,9 +700,10 @@ export const DateSheet: React.FC<DateSheetProps> = ({
           const active = dKey === selectedDate;
           const isToday = dKey === todayKey;
           return (
-            <button
+            <motion.button
               key={dKey}
               type="button"
+              whileTap={{ scale: 0.92 }}
               onClick={() => {
                 onSelectDate(dKey);
                 onClose();
@@ -743,13 +712,13 @@ export const DateSheet: React.FC<DateSheetProps> = ({
                 padding: '10px 4px',
                 borderRadius: 18,
                 border: active
-                  ? `1.5px solid ${accentPalette.primary}`
+                  ? '1.5px solid rgba(255, 255, 255, 0.85)'
                   : isToday
-                    ? '1px solid rgba(255,255,255,0.32)'
-                    : '1px solid rgba(255,255,255,0.1)',
+                    ? '1px solid rgba(255, 255, 255, 0.32)'
+                    : '1px solid rgba(255, 255, 255, 0.09)',
                 background: active
-                  ? `linear-gradient(160deg, ${accentPalette.primary}30, ${accentPalette.secondary}28)`
-                  : 'rgba(255,255,255,0.05)',
+                  ? 'rgba(255, 255, 255, 0.16)'
+                  : 'rgba(255, 255, 255, 0.04)',
                 display: 'flex',
                 flexDirection: 'column',
                 alignItems: 'center',
@@ -769,7 +738,7 @@ export const DateSheet: React.FC<DateSheetProps> = ({
               <span className="num-font" style={{ fontSize: '0.88rem', fontWeight: 700 }}>
                 {disp.monthDay.split('.')[1]}
               </span>
-            </button>
+            </motion.button>
           );
         })}
       </div>
@@ -805,7 +774,6 @@ export const AddChecklistSheet: React.FC<AddChecklistSheetProps> = ({
   open,
   defaultCategoryId,
   categories,
-  accentPalette,
   onClose,
   onSave,
   onAddCategory,
@@ -830,11 +798,6 @@ export const AddChecklistSheet: React.FC<AddChecklistSheetProps> = ({
       });
     }
   }, [open, defaultCategoryId]);
-
-  const selectedCat = categories.find((c) => c.id === draft.categoryId);
-  const btnPalette = selectedCat
-    ? getPaletteById(selectedCat.paletteId)
-    : accentPalette;
 
   const handleConfirm = () => {
     if (!draft.title.trim()) return;
@@ -861,9 +824,6 @@ export const AddChecklistSheet: React.FC<AddChecklistSheetProps> = ({
             className="sheet-btn-save"
             disabled={!draft.title.trim()}
             onClick={handleConfirm}
-            style={{
-              background: `linear-gradient(135deg, ${btnPalette.primary}, ${btnPalette.secondary})`,
-            }}
           >
             <Check size={18} strokeWidth={2.6} />
             保存
