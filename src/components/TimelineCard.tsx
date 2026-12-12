@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Check, Pencil, Trash2, X } from 'lucide-react';
+import { Check, Pencil, Target, Timer, Trash2, X } from 'lucide-react';
 import {
   Category,
   ColorPalette,
+  GoalDomain,
   ScheduleItem,
   resolveCategoryColor,
 } from '../types';
@@ -15,6 +16,8 @@ interface TimelineCardProps {
   category?: Category;
   categories: Category[];
   palettes: ColorPalette[];
+  goalDomains: GoalDomain[];
+  linkedGoalDomain?: GoalDomain;
   isSelected: boolean;
   isActiveNow: boolean;
   activeProgress: number;
@@ -30,6 +33,8 @@ interface TimelineCardProps {
   onUpdatePresetColor: (paletteId: string, hex: string) => void;
   onResetPresets: () => void;
   onOpenTagManager: () => void;
+  onOpenGoalBriefing: (domainId: string) => void;
+  onOpenFocusTimer: (item: ScheduleItem) => void;
 }
 
 const SPRING = { type: 'spring' as const, stiffness: 360, damping: 29 };
@@ -39,6 +44,8 @@ export const TimelineCard: React.FC<TimelineCardProps> = ({
   category,
   categories,
   palettes,
+  goalDomains,
+  linkedGoalDomain,
   isSelected,
   isActiveNow,
   activeProgress,
@@ -50,6 +57,8 @@ export const TimelineCard: React.FC<TimelineCardProps> = ({
   onUpdatePresetColor,
   onResetPresets,
   onOpenTagManager,
+  onOpenGoalBriefing,
+  onOpenFocusTimer,
 }) => {
   const [isEditing, setIsEditing] = useState(false);
   const [sheenKey, setSheenKey] = useState(0);
@@ -61,9 +70,13 @@ export const TimelineCard: React.FC<TimelineCardProps> = ({
     title: item.title,
     categoryId: item.categoryId,
     memo: item.memo,
+    linkedGoalDomainId: item.linkedGoalDomainId,
   });
 
   const tagColor = resolveCategoryColor(category, palettes);
+  const linkedGoalColor = linkedGoalDomain
+    ? resolveCategoryColor(linkedGoalDomain, palettes)
+    : '#e2e8f0';
 
   useEffect(() => {
     if (prevCompleted.current !== item.completed) {
@@ -80,6 +93,7 @@ export const TimelineCard: React.FC<TimelineCardProps> = ({
       title: item.title,
       categoryId: item.categoryId,
       memo: item.memo,
+      linkedGoalDomainId: item.linkedGoalDomainId,
     });
     setIsEditing(true);
     onSelect();
@@ -95,6 +109,7 @@ export const TimelineCard: React.FC<TimelineCardProps> = ({
       title: draft.title.trim(),
       categoryId: draft.categoryId,
       memo: draft.memo,
+      linkedGoalDomainId: draft.linkedGoalDomainId,
     });
     setIsEditing(false);
     setSheenKey((k) => k + 1);
@@ -152,6 +167,7 @@ export const TimelineCard: React.FC<TimelineCardProps> = ({
               draft={draft}
               categories={categories}
               palettes={palettes}
+              goalDomains={goalDomains}
               onChange={setDraft}
               onAddCategory={onAddCategory}
               onUpdatePresetColor={onUpdatePresetColor}
@@ -203,24 +219,45 @@ export const TimelineCard: React.FC<TimelineCardProps> = ({
                 </span>
               </span>
 
-              {category && (
-                <span
-                  className="card-category-pill"
-                  style={{
-                    borderColor: `${tagColor}40`,
-                    background: `${tagColor}12`,
-                  }}
-                >
-                  <span
-                    className="cat-mini-dot"
-                    style={{
-                      background: tagColor,
-                      boxShadow: `0 0 6px ${tagColor}88`,
+              <div className="card-badges-right">
+                {linkedGoalDomain && (
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.92 }}
+                    className="card-goal-link-pill"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onOpenGoalBriefing(linkedGoalDomain.id);
                     }}
-                  />
-                  <span>{category.name}</span>
-                </span>
-              )}
+                    style={{
+                      borderColor: `${linkedGoalColor}55`,
+                      background: `${linkedGoalColor}16`,
+                    }}
+                  >
+                    <Target size={11} style={{ color: linkedGoalColor }} />
+                    <span>{linkedGoalDomain.name}</span>
+                  </motion.button>
+                )}
+
+                {category && (
+                  <span
+                    className="card-category-pill"
+                    style={{
+                      borderColor: `${tagColor}40`,
+                      background: `${tagColor}12`,
+                    }}
+                  >
+                    <span
+                      className="cat-mini-dot"
+                      style={{
+                        background: tagColor,
+                        boxShadow: `0 0 6px ${tagColor}88`,
+                      }}
+                    />
+                    <span>{category.name}</span>
+                  </span>
+                )}
+              </div>
             </div>
 
             <div className="card-title-wrap">
@@ -243,6 +280,36 @@ export const TimelineCard: React.FC<TimelineCardProps> = ({
             )}
 
             <div className="card-actions-row">
+              {!item.completed && (
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.92 }}
+                  className={`mini-action-btn ${isActiveNow ? 'is-primary-subtle' : ''}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onOpenFocusTimer(item);
+                  }}
+                >
+                  <Timer size={13} />
+                  集中
+                </motion.button>
+              )}
+
+              {linkedGoalDomain && (
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.92 }}
+                  className="mini-action-btn"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onOpenGoalBriefing(linkedGoalDomain.id);
+                  }}
+                >
+                  <Target size={13} />
+                  復習
+                </motion.button>
+              )}
+
               <motion.button
                 type="button"
                 whileTap={{ scale: 0.92 }}

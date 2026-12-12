@@ -8,12 +8,15 @@ import {
   Layers,
   ListChecks,
   Plus,
+  RotateCcw,
+  SlidersHorizontal,
   Tag,
   Target,
   Trash2,
 } from 'lucide-react';
 import {
   AppData,
+  AppSettings,
   Category,
   ChecklistItem,
   DEFAULT_PALETTES,
@@ -26,6 +29,7 @@ import {
 import {
   formatDateKey,
   formatDisplayDate,
+  formatDurationJP,
   generateId,
   loadAppData,
   saveAppData,
@@ -45,6 +49,12 @@ import {
   GoalSubCategorySheet,
   LogGoalSessionSheet,
 } from './components/GoalSheets';
+import {
+  FocusTimerSheet,
+  GoalQuickBriefingSheet,
+  InsightsAndDataSheet,
+  ScheduleFromChecklistSheet,
+} from './components/FeatureSheets';
 import { ScheduleDraft } from './components/ScheduleEditorFields';
 import {
   AddChecklistSheet,
@@ -128,8 +138,12 @@ export const App: React.FC = () => {
     }
   }, [viewMode, selectedGoalDomainId]);
 
-  // Bottom sheets state
+  // Bottom sheets & cross-feature modals state
   const [addSheetOpen, setAddSheetOpen] = useState(false);
+  const [prefilledSlot, setPrefilledSlot] = useState<{
+    start: string;
+    end: string;
+  } | null>(null);
   const [addChecklistSheetOpen, setAddChecklistSheetOpen] = useState(false);
   const [patternSheetOpen, setPatternSheetOpen] = useState(false);
   const [categorySheetOpen, setCategorySheetOpen] = useState(false);
@@ -138,6 +152,13 @@ export const App: React.FC = () => {
   const [addGoalDomainSheetOpen, setAddGoalDomainSheetOpen] = useState(false);
   const [logGoalSessionSheetOpen, setLogGoalSessionSheetOpen] = useState(false);
   const [goalSubCatSheetOpen, setGoalSubCatSheetOpen] = useState(false);
+
+  // New Tier 1-3 modals state
+  const [checklistToScheduleItem, setChecklistToScheduleItem] =
+    useState<ChecklistItem | null>(null);
+  const [briefingDomainId, setBriefingDomainId] = useState<string | null>(null);
+  const [focusTimerItemId, setFocusTimerItemId] = useState<string | null>(null);
+  const [insightsSheetOpen, setInsightsSheetOpen] = useState(false);
 
   // Persist to localStorage automatically
   useEffect(() => {
@@ -151,6 +172,60 @@ export const App: React.FC = () => {
     }, 15000);
     return () => window.clearInterval(timer);
   }, []);
+
+  const dispDate = useMemo(
+    () => formatDisplayDate(selectedDate),
+    [selectedDate]
+  );
+
+  // Matching weekday pattern for selectedDate
+  const matchingWeekdayPattern = useMemo(() => {
+    return (
+      data.patterns.find(
+        (p) =>
+          (p.weekdays ?? []).includes(dispDate.weekdayIndex) &&
+          p.items.length > 0
+      ) ?? null
+    );
+  }, [data.patterns, dispDate.weekdayIndex]);
+
+  // Auto-apply weekday pattern on uninitialized future/today dates when setting is ON
+  useEffect(() => {
+    if (
+      !data.settings.autoApplyWeekdayPatterns ||
+      activePatternId !== null ||
+      selectedDate < todayKey
+    ) {
+      return;
+    }
+    if (
+      !(selectedDate in data.schedulesByDate) &&
+      matchingWeekdayPattern
+    ) {
+      const cloned: ScheduleItem[] = matchingWeekdayPattern.items.map((it) => ({
+        ...it,
+        id: generateId(),
+        completed: false,
+      }));
+      setData((prev) => {
+        if (selectedDate in prev.schedulesByDate) return prev;
+        return {
+          ...prev,
+          schedulesByDate: {
+            ...prev.schedulesByDate,
+            [selectedDate]: sortScheduleItems(cloned),
+          },
+        };
+      });
+    }
+  }, [
+    data.settings.autoApplyWeekdayPatterns,
+    data.schedulesByDate,
+    activePatternId,
+    selectedDate,
+    todayKey,
+    matchingWeekdayPattern,
+  ]);
 
   const activePattern = useMemo(
     () => data.patterns.find((p) => p.id === activePatternId) ?? null,
@@ -175,6 +250,18 @@ export const App: React.FC = () => {
       setSelectedGoalSubCat('ALL');
     }
   }, [selectedGoalDomainId, activeGoalDomain]);
+
+  const goalDomainMap = useMemo(() => {
+    const map = new Map<string, GoalDomain>();
+    for (const d of data.goalDomains) {
+      map.set(d.id, d);
+    }
+    return map;
+  }, [data.goalDomains]);
+
+  const briefingDomain = briefingDomainId
+    ? goalDomainMap.get(briefingDomainId) ?? null
+    : null;
 
   const categoryMap = useMemo(() => {
     const map = new Map<string, Category>();
@@ -206,12 +293,20 @@ export const App: React.FC = () => {
     return sortScheduleItems(list);
   }, [activePattern, data.schedulesByDate, selectedDate]);
 
+  const focusTimerItem = useMemo(
+    () =>
+      focusTimerItemId
+        ? currentItems.find((i) => i.id === focusTimerItemId) ?? null
+        : null,
+    [focusTimerItemId, currentItems]
+  );
+
   const visibleItems = useMemo(() => {
     if (categoryFilterId === 'all') return currentItems;
     return currentItems.filter((item) => item.categoryId === categoryFilterId);
   }, [currentItems, categoryFilterId]);
 
-  // Checklist counts & filtered lists
+  // Checklist counts & filtered lists (Pinned routines rise to top)
   const allChecklist = data.checklistItems;
   const totalTodoCount = useMemo(
     () => allChecklist.filter((i) => !i.completed).length,
@@ -221,10 +316,21 @@ export const App: React.FC = () => {
     () => allChecklist.filter((i) => i.completed).length,
     [allChecklist]
   );
+  const completedPinnedCount = useMemo(
+    () => allChecklist.filter((i) => i.completed && i.pinned).length,
+    [allChecklist]
+  );
+  const unpinnedDoneCount = useMemo(
+    () => allChecklist.filter((i) => i.completed && !i.pinned).length,
+    [allChecklist]
+  );
 
   const categoryFilteredChecklist = useMemo(() => {
-    if (categoryFilterId === 'all') return allChecklist;
-    return allChecklist.filter((i) => i.categoryId === categoryFilterId);
+    const base =
+      categoryFilterId === 'all'
+        ? allChecklist
+        : allChecklist.filter((i) => i.categoryId === categoryFilterId);
+    return [...base].sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)));
   }, [allChecklist, categoryFilterId]);
 
   const todoChecklistItems = useMemo(
@@ -279,7 +385,18 @@ export const App: React.FC = () => {
     return visibleItems.length;
   }, [showLiveTimeline, visibleItems, nowMinutes]);
 
-  // Schedule CRUD
+  // Settings updater
+  const handleUpdateSettings = (patch: Partial<AppSettings>) => {
+    setData((prev) => ({
+      ...prev,
+      settings: {
+        ...prev.settings,
+        ...patch,
+      },
+    }));
+  };
+
+  // Schedule CRUD + Checklist completion sync
   const updateCurrentItems = (updater: (prev: ScheduleItem[]) => ScheduleItem[]) => {
     setData((prev) => {
       if (activePatternId) {
@@ -304,6 +421,17 @@ export const App: React.FC = () => {
   };
 
   const handleAddSchedule = (draft: ScheduleDraft) => {
+    // Auto-link GoalDomain by exact/substring name match if user didn't pick one explicitly
+    let autoGoalId = draft.linkedGoalDomainId;
+    if (!autoGoalId) {
+      const matched = data.goalDomains.find(
+        (d) =>
+          d.name.length > 0 &&
+          (draft.title.includes(d.name) || d.name === draft.title)
+      );
+      if (matched) autoGoalId = matched.id;
+    }
+
     const newItem: ScheduleItem = {
       id: generateId(),
       startTime: draft.startTime || '09:00',
@@ -312,18 +440,60 @@ export const App: React.FC = () => {
       categoryId: draft.categoryId,
       memo: draft.memo,
       completed: false,
+      linkedGoalDomainId: autoGoalId,
     };
     updateCurrentItems((items) => [...items, newItem]);
     setSelectedItemId(newItem.id);
+    setPrefilledSlot(null);
     emitRipple();
   };
 
-  const handleToggleComplete = (id: string) => {
-    updateCurrentItems((items) =>
-      items.map((item) =>
-        item.id === id ? { ...item, completed: !item.completed } : item
-      )
-    );
+  const handleToggleComplete = (id: string, forceTrue = false) => {
+    setData((prev) => {
+      if (activePatternId) {
+        return {
+          ...prev,
+          patterns: prev.patterns.map((p) =>
+            p.id === activePatternId
+              ? {
+                  ...p,
+                  items: p.items.map((it) =>
+                    it.id === id
+                      ? { ...it, completed: forceTrue ? true : !it.completed }
+                      : it
+                  ),
+                }
+              : p
+          ),
+        };
+      }
+
+      const existing = prev.schedulesByDate[selectedDate] ?? [];
+      let linkedChkId: string | undefined;
+      let nextCompletedState = false;
+
+      const updatedDay = existing.map((it) => {
+        if (it.id !== id) return it;
+        nextCompletedState = forceTrue ? true : !it.completed;
+        linkedChkId = it.sourceChecklistId;
+        return { ...it, completed: nextCompletedState };
+      });
+
+      const updatedChecklist = linkedChkId
+        ? prev.checklistItems.map((c) =>
+            c.id === linkedChkId ? { ...c, completed: nextCompletedState } : c
+          )
+        : prev.checklistItems;
+
+      return {
+        ...prev,
+        schedulesByDate: {
+          ...prev.schedulesByDate,
+          [selectedDate]: updatedDay,
+        },
+        checklistItems: updatedChecklist,
+      };
+    });
     emitRipple(12, 42);
   };
 
@@ -338,11 +508,50 @@ export const App: React.FC = () => {
     if (selectedItemId === id) setSelectedItemId(null);
   };
 
-  // Checklist CRUD
+  // Checklist -> Schedule placement
+  const handleConfirmChecklistToSchedule = (payload: {
+    checklistItem: ChecklistItem;
+    dateKey: string;
+    startTime: string;
+    endTime: string;
+    linkedGoalDomainId?: string;
+  }) => {
+    const newItem: ScheduleItem = {
+      id: generateId(),
+      startTime: payload.startTime,
+      endTime: payload.endTime,
+      title: payload.checklistItem.title,
+      categoryId: payload.checklistItem.categoryId,
+      memo: payload.checklistItem.memo,
+      completed: Boolean(payload.checklistItem.completed),
+      sourceChecklistId: payload.checklistItem.id,
+      linkedGoalDomainId: payload.linkedGoalDomainId,
+    };
+
+    setData((prev) => {
+      const existing = prev.schedulesByDate[payload.dateKey] ?? [];
+      return {
+        ...prev,
+        schedulesByDate: {
+          ...prev.schedulesByDate,
+          [payload.dateKey]: sortScheduleItems([...existing, newItem]),
+        },
+      };
+    });
+
+    setActivePatternId(null);
+    setSelectedDate(payload.dateKey);
+    setViewMode('schedule');
+    setSelectedItemId(newItem.id);
+    emitRipple();
+  };
+
+  // Checklist CRUD + Routine Pin & Reset
   const handleAddChecklist = (draft: {
     title: string;
     categoryId: string;
     memo: string;
+    pinned?: boolean;
   }) => {
     const newItem: ChecklistItem = {
       id: `chk-${generateId()}`,
@@ -350,6 +559,7 @@ export const App: React.FC = () => {
       categoryId: draft.categoryId,
       memo: draft.memo,
       completed: false,
+      pinned: Boolean(draft.pinned),
       createdAt: Date.now(),
     };
     setData((prev) => ({
@@ -361,13 +571,69 @@ export const App: React.FC = () => {
   };
 
   const handleToggleChecklistComplete = (id: string) => {
+    setData((prev) => {
+      let nextCompleted = false;
+      const nextChecklist = prev.checklistItems.map((item) => {
+        if (item.id !== id) return item;
+        nextCompleted = !item.completed;
+        return { ...item, completed: nextCompleted };
+      });
+
+      // Sync any schedule item on selectedDate linked to this checklist item
+      const dayList = prev.schedulesByDate[selectedDate];
+      const nextSchedulesByDate = dayList
+        ? {
+            ...prev.schedulesByDate,
+            [selectedDate]: dayList.map((s) =>
+              s.sourceChecklistId === id
+                ? { ...s, completed: nextCompleted }
+                : s
+            ),
+          }
+        : prev.schedulesByDate;
+
+      return {
+        ...prev,
+        checklistItems: nextChecklist,
+        schedulesByDate: nextSchedulesByDate,
+      };
+    });
+    emitRipple(12, 42);
+  };
+
+  const handleToggleChecklistPin = (id: string) => {
     setData((prev) => ({
       ...prev,
       checklistItems: prev.checklistItems.map((item) =>
-        item.id === id ? { ...item, completed: !item.completed } : item
+        item.id === id ? { ...item, pinned: !item.pinned } : item
       ),
     }));
-    emitRipple(12, 42);
+  };
+
+  const handleResetRoutineChecklist = () => {
+    setData((prev) => {
+      const pinnedIds = new Set(
+        prev.checklistItems.filter((i) => i.pinned && i.completed).map((i) => i.id)
+      );
+      const dayList = prev.schedulesByDate[selectedDate];
+      return {
+        ...prev,
+        checklistItems: prev.checklistItems.map((item) =>
+          item.pinned ? { ...item, completed: false } : item
+        ),
+        schedulesByDate: dayList
+          ? {
+              ...prev.schedulesByDate,
+              [selectedDate]: dayList.map((s) =>
+                s.sourceChecklistId && pinnedIds.has(s.sourceChecklistId)
+                  ? { ...s, completed: false }
+                  : s
+              ),
+            }
+          : prev.schedulesByDate,
+      };
+    });
+    emitRipple(35, 86);
   };
 
   const handleUpdateChecklistItem = (updated: ChecklistItem) => {
@@ -390,7 +656,10 @@ export const App: React.FC = () => {
   const handleClearCompletedChecklist = () => {
     setData((prev) => ({
       ...prev,
-      checklistItems: prev.checklistItems.filter((item) => !item.completed),
+      // Keep pinned routines safe when bulk-deleting completed items
+      checklistItems: prev.checklistItems.filter(
+        (item) => !item.completed || Boolean(item.pinned)
+      ),
     }));
     setSelectedItemId(null);
     emitRipple(35, 86);
@@ -461,7 +730,7 @@ export const App: React.FC = () => {
     }));
   };
 
-  // Pattern CRUD & Apply
+  // Pattern CRUD, Weekday Assignment & Apply
   const handleApplyPatternToDate = (patternId: string) => {
     const pat = data.patterns.find((p) => p.id === patternId);
     if (!pat) return;
@@ -481,11 +750,42 @@ export const App: React.FC = () => {
     emitRipple();
   };
 
+  const handleTogglePatternWeekday = (patternId: string, weekdayIdx: number) => {
+    setData((prev) => {
+      const target = prev.patterns.find((p) => p.id === patternId);
+      if (!target) return prev;
+      const alreadyHas = (target.weekdays ?? []).includes(weekdayIdx);
+      return {
+        ...prev,
+        patterns: prev.patterns.map((p) => {
+          const days = p.weekdays ?? [];
+          if (p.id === patternId) {
+            return {
+              ...p,
+              weekdays: alreadyHas
+                ? days.filter((d) => d !== weekdayIdx)
+                : [...days, weekdayIdx].sort((a, b) => a - b),
+            };
+          }
+          // Ensure each weekday belongs to at most one pattern when newly assigning
+          if (!alreadyHas && days.includes(weekdayIdx)) {
+            return {
+              ...p,
+              weekdays: days.filter((d) => d !== weekdayIdx),
+            };
+          }
+          return p;
+        }),
+      };
+    });
+  };
+
   const handleCreateEmptyPattern = (name: string) => {
     const newPat = {
       id: `pat-${generateId()}`,
       name,
       items: [],
+      weekdays: [],
     };
     setData((prev) => ({
       ...prev,
@@ -503,6 +803,7 @@ export const App: React.FC = () => {
       id: `pat-${generateId()}`,
       name,
       items: sortScheduleItems(cloned),
+      weekdays: [],
     };
     setData((prev) => ({
       ...prev,
@@ -685,9 +986,8 @@ export const App: React.FC = () => {
     emitRipple();
   };
 
-  const handleToggleGoalMastered = (itemId: string) => {
-    if (!activeGoalDomain) return;
-    updateGoalDomain(activeGoalDomain.id, (d) => ({
+  const handleToggleAnyDomainMastered = (domainId: string, itemId: string) => {
+    updateGoalDomain(domainId, (d) => ({
       ...d,
       reflections: d.reflections.map((r) =>
         r.id === itemId
@@ -699,6 +999,11 @@ export const App: React.FC = () => {
       ),
     }));
     emitRipple(12, 42);
+  };
+
+  const handleToggleGoalMastered = (itemId: string) => {
+    if (!activeGoalDomain) return;
+    handleToggleAnyDomainMastered(activeGoalDomain.id, itemId);
   };
 
   const handleUpdateGoalReflection = (
@@ -748,6 +1053,12 @@ export const App: React.FC = () => {
 
   // Smart default start/end times for Add Schedule Sheet
   const { defaultStart, defaultEnd } = useMemo(() => {
+    if (prefilledSlot) {
+      return {
+        defaultStart: prefilledSlot.start,
+        defaultEnd: prefilledSlot.end,
+      };
+    }
     if (currentItems.length > 0) {
       const lastEnd = currentItems[currentItems.length - 1].endTime;
       if (timeToMinutes(lastEnd) <= 22 * 60 + 55) {
@@ -763,20 +1074,19 @@ export const App: React.FC = () => {
       defaultStart: start,
       defaultEnd: addMinutesToHHMM(start, 60),
     };
-  }, [currentItems, now]);
+  }, [prefilledSlot, currentItems, now]);
 
   const defaultCategoryId =
     categoryFilterId !== 'all'
       ? categoryFilterId
       : visibleCategories[0]?.id ?? '';
 
-  const dispDate = formatDisplayDate(selectedDate);
   const showYear = dispDate.year !== String(now.getFullYear());
 
   const renderNowIndicator = () => (
     <motion.div
       key="now-indicator"
-      layout
+      layout="position"
       initial={{ opacity: 0, scaleX: 0.92 }}
       animate={{ opacity: 1, scaleX: 1 }}
       transition={SPRING}
@@ -955,7 +1265,28 @@ export const App: React.FC = () => {
                     {visibleItems.length === 0 ? (
                       <>
                         {nowIndicatorIndex === 0 && renderNowIndicator()}
-                        <div className="empty-slot-placeholder">
+                        <div className="empty-slot-placeholder empty-col">
+                          {activePattern === null &&
+                            categoryFilterId === 'all' &&
+                            matchingWeekdayPattern && (
+                              <motion.button
+                                type="button"
+                                whileTap={{ scale: 0.94 }}
+                                className="empty-pattern-apply-btn"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleApplyPatternToDate(
+                                    matchingWeekdayPattern.id
+                                  );
+                                }}
+                              >
+                                <Layers size={15} />
+                                <span>
+                                  「{matchingWeekdayPattern.name}」を適用
+                                </span>
+                              </motion.button>
+                            )}
+
                           <motion.button
                             type="button"
                             whileTap={{ scale: 0.94 }}
@@ -963,6 +1294,7 @@ export const App: React.FC = () => {
                             onClick={(e) => {
                               e.stopPropagation();
                               emitRipple(e.clientX, e.clientY);
+                              setPrefilledSlot(null);
                               setAddSheetOpen(true);
                             }}
                           >
@@ -977,6 +1309,10 @@ export const App: React.FC = () => {
                           const rawCat = categoryMap.get(item.categoryId);
                           const cat =
                             rawCat && !rawCat.hidden ? rawCat : undefined;
+                          const linkedDom = item.linkedGoalDomainId
+                            ? goalDomainMap.get(item.linkedGoalDomainId)
+                            : undefined;
+
                           const sMin = timeToMinutes(item.startTime);
                           const eMin = timeToMinutes(item.endTime);
                           const isActiveNow =
@@ -990,15 +1326,60 @@ export const App: React.FC = () => {
                               ? (nowMinutes - sMin) / (eMin - sMin)
                               : 0;
 
+                          // Free time gap detection (>= 30 mins between consecutive blocks)
+                          const prevItem =
+                            idx > 0 ? visibleItems[idx - 1] : null;
+                          const prevEndMin = prevItem
+                            ? timeToMinutes(prevItem.endTime)
+                            : -1;
+                          const gapMinutes =
+                            data.settings.showFreeSlots &&
+                            categoryFilterId === 'all' &&
+                            prevItem &&
+                            sMin - prevEndMin >= 30
+                              ? sMin - prevEndMin
+                              : 0;
+
                           return (
                             <React.Fragment key={item.id}>
+                              {gapMinutes >= 30 && prevItem && (
+                                <motion.button
+                                  type="button"
+                                  layout="position"
+                                  whileTap={{ scale: 0.96 }}
+                                  className="free-slot-gap-btn"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    emitRipple(e.clientX, e.clientY);
+                                    setPrefilledSlot({
+                                      start: prevItem.endTime,
+                                      end: item.startTime,
+                                    });
+                                    setAddSheetOpen(true);
+                                  }}
+                                >
+                                  <span className="free-slot-node">
+                                    <Plus size={12} />
+                                  </span>
+                                  <span className="num-font">
+                                    {prevItem.endTime} - {item.startTime}
+                                  </span>
+                                  <span className="free-slot-duration num-font">
+                                    空き {formatDurationJP(gapMinutes)}
+                                  </span>
+                                </motion.button>
+                              )}
+
                               {nowIndicatorIndex === idx &&
                                 renderNowIndicator()}
+
                               <TimelineCard
                                 item={item}
                                 category={cat}
                                 categories={data.categories}
                                 palettes={data.palettes}
+                                goalDomains={data.goalDomains}
+                                linkedGoalDomain={linkedDom}
                                 isSelected={selectedItemId === item.id}
                                 isActiveNow={isActiveNow}
                                 activeProgress={progress}
@@ -1013,6 +1394,12 @@ export const App: React.FC = () => {
                                 onResetPresets={handleResetPresets}
                                 onOpenTagManager={() =>
                                   setCategorySheetOpen(true)
+                                }
+                                onOpenGoalBriefing={(domId) =>
+                                  setBriefingDomainId(domId)
+                                }
+                                onOpenFocusTimer={(sched) =>
+                                  setFocusTimerItemId(sched.id)
                                 }
                               />
                             </React.Fragment>
@@ -1073,6 +1460,12 @@ export const App: React.FC = () => {
                                 onToggleComplete={() =>
                                   handleToggleChecklistComplete(item.id)
                                 }
+                                onTogglePin={() =>
+                                  handleToggleChecklistPin(item.id)
+                                }
+                                onSendToSchedule={() =>
+                                  setChecklistToScheduleItem(item)
+                                }
                                 onUpdate={handleUpdateChecklistItem}
                                 onDelete={() =>
                                   handleDeleteChecklistItem(item.id)
@@ -1118,6 +1511,12 @@ export const App: React.FC = () => {
                                 onSelect={() => setSelectedItemId(item.id)}
                                 onToggleComplete={() =>
                                   handleToggleChecklistComplete(item.id)
+                                }
+                                onTogglePin={() =>
+                                  handleToggleChecklistPin(item.id)
+                                }
+                                onSendToSchedule={() =>
+                                  setChecklistToScheduleItem(item)
                                 }
                                 onUpdate={handleUpdateChecklistItem}
                                 onDelete={() =>
@@ -1400,6 +1799,7 @@ export const App: React.FC = () => {
                     className="dock-primary-add-btn"
                     onClick={(e) => {
                       emitRipple(e.clientX, e.clientY);
+                      setPrefilledSlot(null);
                       setAddSheetOpen(true);
                     }}
                   >
@@ -1409,7 +1809,19 @@ export const App: React.FC = () => {
                 </>
               ) : viewMode === 'checklist' ? (
                 <>
-                  {totalDoneCount > 0 && (
+                  {completedPinnedCount > 0 && (
+                    <motion.button
+                      type="button"
+                      whileTap={{ scale: 0.94 }}
+                      className="dock-secondary-btn is-active-dock-btn"
+                      onClick={handleResetRoutineChecklist}
+                    >
+                      <RotateCcw size={14} />
+                      ルーティン戻す
+                    </motion.button>
+                  )}
+
+                  {unpinnedDoneCount > 0 && (
                     <motion.button
                       type="button"
                       whileTap={{ scale: 0.94 }}
@@ -1478,8 +1890,8 @@ export const App: React.FC = () => {
               )}
             </div>
 
-            {/* Thumb-Zone 3-Mode Switcher (Schedule <-> Checklist <-> Goals) */}
-            <div className="mode-switcher-bar three-cols">
+            {/* Thumb-Zone 3-Mode Switcher + Heatmap/Backup/Settings Button */}
+            <div className="mode-switcher-bar with-util">
               <button
                 type="button"
                 className={`mode-tab-btn ${viewMode === 'schedule' ? 'active' : ''}`}
@@ -1572,6 +1984,16 @@ export const App: React.FC = () => {
                   </motion.span>
                 )}
               </button>
+
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.9 }}
+                className="mode-util-btn"
+                onClick={() => setInsightsSheetOpen(true)}
+                aria-label="記録・バックアップ・設定"
+              >
+                <SlidersHorizontal size={15} />
+              </motion.button>
             </div>
           </div>
         </div>
@@ -1584,7 +2006,11 @@ export const App: React.FC = () => {
           defaultCategoryId={defaultCategoryId}
           categories={data.categories}
           palettes={data.palettes}
-          onClose={() => setAddSheetOpen(false)}
+          goalDomains={data.goalDomains}
+          onClose={() => {
+            setAddSheetOpen(false);
+            setPrefilledSlot(null);
+          }}
           onSave={handleAddSchedule}
           onAddCategory={handleAddCategory}
           onUpdatePresetColor={handleUpdatePresetColor}
@@ -1609,6 +2035,14 @@ export const App: React.FC = () => {
           open={patternSheetOpen}
           patterns={data.patterns}
           activePatternId={activePatternId}
+          autoApplyWeekdayPatterns={data.settings.autoApplyWeekdayPatterns}
+          onToggleAutoApplyWeekdays={() =>
+            handleUpdateSettings({
+              autoApplyWeekdayPatterns:
+                !data.settings.autoApplyWeekdayPatterns,
+            })
+          }
+          onTogglePatternWeekday={handleTogglePatternWeekday}
           onClose={() => setPatternSheetOpen(false)}
           onApplyPatternToDate={handleApplyPatternToDate}
           onEditPattern={(id) => setActivePatternId(id)}
@@ -1676,6 +2110,60 @@ export const App: React.FC = () => {
             />
           </>
         )}
+
+        {/* New Tier 1-3 Feature Sheets */}
+        <ScheduleFromChecklistSheet
+          item={checklistToScheduleItem}
+          targetDate={selectedDate}
+          initialStartTime={defaultStart}
+          initialEndTime={defaultEnd}
+          goalDomains={data.goalDomains}
+          palettes={data.palettes}
+          onClose={() => setChecklistToScheduleItem(null)}
+          onConfirm={handleConfirmChecklistToSchedule}
+        />
+
+        <GoalQuickBriefingSheet
+          domain={briefingDomain}
+          palettes={data.palettes}
+          onClose={() => setBriefingDomainId(null)}
+          onToggleMastered={handleToggleAnyDomainMastered}
+          onJumpToGoalDomain={(domId) => {
+            setSelectedGoalDomainId(domId);
+            setSelectedGoalSubCat('ALL');
+            setViewMode('goals');
+            emitRipple();
+          }}
+        />
+
+        <FocusTimerSheet
+          item={focusTimerItem}
+          linkedDomain={
+            focusTimerItem?.linkedGoalDomainId
+              ? goalDomainMap.get(focusTimerItem.linkedGoalDomainId)
+              : undefined
+          }
+          onClose={() => setFocusTimerItemId(null)}
+          onCompleteSchedule={(id) => handleToggleComplete(id, true)}
+        />
+
+        <InsightsAndDataSheet
+          open={insightsSheetOpen}
+          data={data}
+          todayKey={todayKey}
+          onClose={() => setInsightsSheetOpen(false)}
+          onSelectDateFromHeatmap={(dKey) => {
+            setActivePatternId(null);
+            setDateDirection(dKey >= selectedDate ? 1 : -1);
+            setSelectedDate(dKey);
+            setViewMode('schedule');
+          }}
+          onUpdateSettings={handleUpdateSettings}
+          onImportData={(restored) => {
+            setData(restored);
+            emitRipple();
+          }}
+        />
       </div>
     </div>
   );

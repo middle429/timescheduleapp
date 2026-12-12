@@ -1,6 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Check, Pencil, RotateCcw, Trash2, X } from 'lucide-react';
+import {
+  CalendarPlus,
+  Check,
+  Pencil,
+  Repeat,
+  RotateCcw,
+  Trash2,
+  X,
+} from 'lucide-react';
 import {
   Category,
   ChecklistItem,
@@ -18,6 +26,8 @@ interface ChecklistCardProps {
   isSelected: boolean;
   onSelect: () => void;
   onToggleComplete: () => void;
+  onTogglePin: () => void;
+  onSendToSchedule: () => void;
   onUpdate: (updated: ChecklistItem) => void;
   onDelete: () => void;
   onAddCategory: (
@@ -40,6 +50,8 @@ export const ChecklistCard: React.FC<ChecklistCardProps> = ({
   isSelected,
   onSelect,
   onToggleComplete,
+  onTogglePin,
+  onSendToSchedule,
   onUpdate,
   onDelete,
   onAddCategory,
@@ -57,6 +69,7 @@ export const ChecklistCard: React.FC<ChecklistCardProps> = ({
     title: item.title,
     categoryId: item.categoryId,
     memo: item.memo,
+    pinned: Boolean(item.pinned),
   });
 
   const tagColor = resolveCategoryColor(category, palettes);
@@ -76,6 +89,7 @@ export const ChecklistCard: React.FC<ChecklistCardProps> = ({
       title: item.title,
       categoryId: item.categoryId,
       memo: item.memo,
+      pinned: Boolean(item.pinned),
     });
     setIsEditing(true);
     onSelect();
@@ -89,6 +103,7 @@ export const ChecklistCard: React.FC<ChecklistCardProps> = ({
       title: draft.title.trim(),
       categoryId: draft.categoryId,
       memo: draft.memo,
+      pinned: Boolean(draft.pinned),
     });
     setIsEditing(false);
     setSheenKey((k) => k + 1);
@@ -150,6 +165,7 @@ export const ChecklistCard: React.FC<ChecklistCardProps> = ({
               onOpenTagManager={onOpenTagManager}
               autoFocusTitle
               showTimeRange={false}
+              showRoutineToggle
               titlePlaceholder="項目名"
             />
 
@@ -181,11 +197,20 @@ export const ChecklistCard: React.FC<ChecklistCardProps> = ({
         ) : (
           <>
             <div className="card-top-meta">
-              <span
-                className={`checklist-status-tag ${item.completed ? 'done' : 'todo'}`}
-              >
-                {item.completed ? '実施済' : '未実施'}
-              </span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <span
+                  className={`checklist-status-tag ${item.completed ? 'done' : 'todo'}`}
+                >
+                  {item.completed ? '実施済' : '未実施'}
+                </span>
+
+                {item.pinned && (
+                  <span className="routine-pin-badge">
+                    <Repeat size={11} />
+                    <span>ルーティン</span>
+                  </span>
+                )}
+              </div>
 
               {category && (
                 <span
@@ -227,6 +252,34 @@ export const ChecklistCard: React.FC<ChecklistCardProps> = ({
             )}
 
             <div className="card-actions-row">
+              {!item.completed && (
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.92 }}
+                  className="mini-action-btn"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onSendToSchedule();
+                  }}
+                >
+                  <CalendarPlus size={13} />
+                  予定へ
+                </motion.button>
+              )}
+
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.92 }}
+                className={`mini-action-btn ${item.pinned ? 'is-done' : ''}`}
+                aria-label="ルーティン切替"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onTogglePin();
+                }}
+              >
+                <Repeat size={13} />
+              </motion.button>
+
               <motion.button
                 type="button"
                 whileTap={{ scale: 0.92 }}

@@ -19,10 +19,11 @@ import {
 import {
   Category,
   ColorPalette,
+  GoalDomain,
   SchedulePattern,
   resolveCategoryColor,
 } from '../types';
-import { formatDisplayDate, shiftDateKey } from '../storage';
+import { formatDisplayDate, shiftDateKey, WEEKDAYS } from '../storage';
 import { ScheduleDraft, ScheduleEditorFields } from './ScheduleEditorFields';
 import { TagColorPicker } from './TagColorPicker';
 
@@ -78,6 +79,7 @@ interface AddScheduleSheetProps {
   defaultCategoryId: string;
   categories: Category[];
   palettes: ColorPalette[];
+  goalDomains: GoalDomain[];
   onClose: () => void;
   onSave: (draft: ScheduleDraft) => void;
   onAddCategory: (
@@ -97,6 +99,7 @@ export const AddScheduleSheet: React.FC<AddScheduleSheetProps> = ({
   defaultCategoryId,
   categories,
   palettes,
+  goalDomains,
   onClose,
   onSave,
   onAddCategory,
@@ -110,6 +113,7 @@ export const AddScheduleSheet: React.FC<AddScheduleSheetProps> = ({
     title: '',
     categoryId: defaultCategoryId,
     memo: '',
+    linkedGoalDomainId: undefined,
   });
 
   useEffect(() => {
@@ -120,6 +124,7 @@ export const AddScheduleSheet: React.FC<AddScheduleSheetProps> = ({
         title: '',
         categoryId: defaultCategoryId,
         memo: '',
+        linkedGoalDomainId: undefined,
       });
     }
   }, [open, initialStartTime, initialEndTime, defaultCategoryId]);
@@ -159,6 +164,7 @@ export const AddScheduleSheet: React.FC<AddScheduleSheetProps> = ({
         draft={draft}
         categories={categories}
         palettes={palettes}
+        goalDomains={goalDomains}
         onChange={setDraft}
         onAddCategory={onAddCategory}
         onUpdatePresetColor={onUpdatePresetColor}
@@ -175,6 +181,9 @@ interface PatternSheetProps {
   open: boolean;
   patterns: SchedulePattern[];
   activePatternId: string | null;
+  autoApplyWeekdayPatterns: boolean;
+  onToggleAutoApplyWeekdays: () => void;
+  onTogglePatternWeekday: (patternId: string, weekdayIdx: number) => void;
   onClose: () => void;
   onApplyPatternToDate: (patternId: string) => void;
   onEditPattern: (patternId: string) => void;
@@ -187,6 +196,9 @@ export const PatternSheet: React.FC<PatternSheetProps> = ({
   open,
   patterns,
   activePatternId,
+  autoApplyWeekdayPatterns,
+  onToggleAutoApplyWeekdays,
+  onTogglePatternWeekday,
   onClose,
   onApplyPatternToDate,
   onEditPattern,
@@ -211,61 +223,92 @@ export const PatternSheet: React.FC<PatternSheetProps> = ({
         </button>
       }
     >
+      <div className="toggle-setting-row" onClick={onToggleAutoApplyWeekdays}>
+        <span>曜日に合わせて自動適用</span>
+        <button
+          type="button"
+          className={`glass-switch-btn ${autoApplyWeekdayPatterns ? 'on' : ''}`}
+          aria-label="曜日自動適用"
+        >
+          <span className="glass-switch-knob" />
+        </button>
+      </div>
+
       {patterns.length > 0 && (
         <div className="sheet-list">
           {patterns.map((pat) => {
             const isCurrentEditing = activePatternId === pat.id;
+            const days = pat.weekdays ?? [];
             return (
               <div
                 key={pat.id}
-                className={`sheet-list-card ${isCurrentEditing ? 'is-selected-row' : ''}`}
+                className={`sheet-list-card pattern-card-col ${isCurrentEditing ? 'is-selected-row' : ''}`}
               >
-                <div className="sheet-list-title">
-                  <span
-                    style={{
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                      whiteSpace: 'nowrap',
-                    }}
-                  >
-                    {pat.name}
-                  </span>
-                  <span className="sheet-count-badge num-font">
-                    {pat.items.length}
-                  </span>
-                </div>
+                <div className="pattern-card-top">
+                  <div className="sheet-list-title">
+                    <span
+                      style={{
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {pat.name}
+                    </span>
+                    <span className="sheet-count-badge num-font">
+                      {pat.items.length}
+                    </span>
+                  </div>
 
-                <div className="sheet-row-actions">
-                  {activePatternId === null && (
+                  <div className="sheet-row-actions">
+                    {activePatternId === null && (
+                      <button
+                        type="button"
+                        className="mini-action-btn is-primary-subtle"
+                        onClick={() => {
+                          onApplyPatternToDate(pat.id);
+                          onClose();
+                        }}
+                      >
+                        適用
+                      </button>
+                    )}
                     <button
                       type="button"
-                      className="mini-action-btn is-primary-subtle"
+                      className="mini-action-btn"
                       onClick={() => {
-                        onApplyPatternToDate(pat.id);
+                        onEditPattern(pat.id);
                         onClose();
                       }}
                     >
-                      適用
+                      編集
                     </button>
-                  )}
-                  <button
-                    type="button"
-                    className="mini-action-btn"
-                    onClick={() => {
-                      onEditPattern(pat.id);
-                      onClose();
-                    }}
-                  >
-                    編集
-                  </button>
-                  <button
-                    type="button"
-                    className="mini-action-btn danger"
-                    onClick={() => onDeletePattern(pat.id)}
-                    aria-label="削除"
-                  >
-                    <Trash2 size={13} />
-                  </button>
+                    <button
+                      type="button"
+                      className="mini-action-btn danger"
+                      onClick={() => onDeletePattern(pat.id)}
+                      aria-label="削除"
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  </div>
+                </div>
+
+                {/* Weekday assignment pills */}
+                <div className="weekday-assign-row">
+                  {WEEKDAYS.map((wLabel, wIdx) => {
+                    const assigned = days.includes(wIdx);
+                    return (
+                      <button
+                        key={wLabel}
+                        type="button"
+                        className={`weekday-mini-btn ${assigned ? 'assigned' : ''}`}
+                        onClick={() => onTogglePatternWeekday(pat.id, wIdx)}
+                      >
+                        {wLabel}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             );
@@ -800,7 +843,12 @@ interface AddChecklistSheetProps {
   categories: Category[];
   palettes: ColorPalette[];
   onClose: () => void;
-  onSave: (draft: { title: string; categoryId: string; memo: string }) => void;
+  onSave: (draft: {
+    title: string;
+    categoryId: string;
+    memo: string;
+    pinned?: boolean;
+  }) => void;
   onAddCategory: (
     name: string,
     paletteId: string,
@@ -829,6 +877,7 @@ export const AddChecklistSheet: React.FC<AddChecklistSheetProps> = ({
     title: '',
     categoryId: defaultCategoryId,
     memo: '',
+    pinned: false,
   });
 
   useEffect(() => {
@@ -839,6 +888,7 @@ export const AddChecklistSheet: React.FC<AddChecklistSheetProps> = ({
         title: '',
         categoryId: defaultCategoryId,
         memo: '',
+        pinned: false,
       });
     }
   }, [open, defaultCategoryId]);
@@ -849,6 +899,7 @@ export const AddChecklistSheet: React.FC<AddChecklistSheetProps> = ({
       title: draft.title.trim(),
       categoryId: draft.categoryId,
       memo: draft.memo,
+      pinned: Boolean(draft.pinned),
     });
     onClose();
   };
@@ -886,6 +937,7 @@ export const AddChecklistSheet: React.FC<AddChecklistSheetProps> = ({
         onOpenTagManager={onOpenTagManager}
         autoFocusTitle
         showTimeRange={false}
+        showRoutineToggle
         titlePlaceholder="項目名"
       />
     </SheetShell>

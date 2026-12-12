@@ -1,9 +1,11 @@
 import {
   AppData,
+  AppSettings,
   ChecklistItem,
   DEFAULT_PALETTES,
   GoalDomain,
   ScheduleItem,
+  SchedulePattern,
 } from './types';
 
 const STORAGE_KEY = 'fluid_schedule_app_v1';
@@ -12,6 +14,13 @@ const LEGACY_GOAL_KEYS = [
   'fluxo_goal_domains_v3',
   'fluxo_goal_domains_v2',
 ];
+
+export const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土'];
+
+const DEFAULT_SETTINGS: AppSettings = {
+  showFreeSlots: true,
+  autoApplyWeekdayPatterns: false,
+};
 
 function mapLegacyPaletteId(pid?: string): string {
   switch (pid) {
@@ -139,21 +148,22 @@ export function shiftDateKey(dateKey: string, deltaDays: number): string {
   return formatDateKey(d);
 }
 
-const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土'];
-
 export function formatDisplayDate(dateKey: string): {
   year: string;
   monthDay: string;
   weekday: string;
+  weekdayIndex: number;
 } {
   const d = parseDateKey(dateKey);
   const year = String(d.getFullYear());
   const m = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');
+  const weekdayIndex = d.getDay();
   return {
     year,
     monthDay: `${m}.${day}`,
-    weekday: WEEKDAYS[d.getDay()],
+    weekday: WEEKDAYS[weekdayIndex],
+    weekdayIndex,
   };
 }
 
@@ -161,6 +171,21 @@ export function timeToMinutes(hhmm: string): number {
   const [h, m] = hhmm.split(':').map(Number);
   if (Number.isNaN(h) || Number.isNaN(m)) return 0;
   return h * 60 + m;
+}
+
+export function minutesToHHMM(mins: number): string {
+  const clamped = Math.min(23 * 60 + 59, Math.max(0, Math.round(mins)));
+  const h = String(Math.floor(clamped / 60)).padStart(2, '0');
+  const m = String(clamped % 60).padStart(2, '0');
+  return `${h}:${m}`;
+}
+
+export function formatDurationJP(mins: number): string {
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  if (h > 0 && m > 0) return `${h}h ${m}m`;
+  if (h > 0) return `${h}h`;
+  return `${m}m`;
 }
 
 export function sortScheduleItems(items: ScheduleItem[]): ScheduleItem[] {
@@ -173,6 +198,30 @@ export function sortScheduleItems(items: ScheduleItem[]): ScheduleItem[] {
 
 export function generateId(): string {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function normalizePatterns(rawPatterns: unknown[]): SchedulePattern[] {
+  return rawPatterns.map((raw) => {
+    const p = raw as Partial<SchedulePattern>;
+    let weekdays = Array.isArray(p.weekdays)
+      ? p.weekdays.filter((w) => typeof w === 'number' && w >= 0 && w <= 6)
+      : undefined;
+    if (weekdays === undefined) {
+      if (p.id === 'pat-weekday' || p.name === '平日') {
+        weekdays = [1, 2, 3, 4, 5];
+      } else if (p.id === 'pat-holiday' || p.name === '休日') {
+        weekdays = [0, 6];
+      } else {
+        weekdays = [];
+      }
+    }
+    return {
+      id: p.id || `pat-${generateId()}`,
+      name: p.name || '',
+      items: Array.isArray(p.items) ? sortScheduleItems(p.items) : [],
+      weekdays,
+    };
+  });
 }
 
 function createInitialData(): AppData {
@@ -206,15 +255,17 @@ function createInitialData(): AppData {
     },
   ];
 
-  const patterns = [
+  const patterns: SchedulePattern[] = [
     {
       id: 'pat-weekday',
       name: '平日',
+      weekdays: [1, 2, 3, 4, 5],
       items: sampleToday.map((item) => ({ ...item, id: generateId() })),
     },
     {
       id: 'pat-holiday',
       name: '休日',
+      weekdays: [0, 6],
       items: [
         {
           id: generateId(),
@@ -245,6 +296,7 @@ function createInitialData(): AppData {
       categoryId: 'cat-work',
       memo: '',
       completed: false,
+      pinned: false,
       createdAt: Date.now(),
     },
   ];
@@ -258,6 +310,81 @@ function createInitialData(): AppData {
     patterns,
     checklistItems,
     goalDomains: createInitialGoalDomains(todayKey),
+    settings: { ...DEFAULT_SETTINGS },
+  };
+}
+
+export function normalizeFullAppData(
+  parsed: Partial<AppData>,
+  useLegacyGoalsFallback = false
+): AppData {
+  const savedPalettes =
+    Array.isArray(parsed.palettes) && parsed.palettes.length > 0
+      ? DEFAULT_PALETTES.map((def) => {
+          const found = parsed.palettes?.find((p) => p.id === def.id);
+          return found ? { ...def, ...found } : { ...def };
+        })
+      : DEFAULT_PALETTES.map((p) => ({ ...p }));
+
+  const goalDomains = Array.isArray(parsed.goalDomains)
+    ? normalizeGoalDomains(parsed.goalDomains)
+    : useLegacyGoalsFallback
+      ? loadLegacyOrDefaultGoalDomains()
+      : [];
+
+  const schedulesByDate: Record<string, ScheduleItem[]> = {};
+  if (parsed.schedulesByDate && typeof parsed.schedulesByDate === 'object') {
+    for (const [k, list] of Object.entries(parsed.schedulesByDate)) {
+      if (Array.isArray(list)) {
+        schedulesByDate[k] = sortScheduleItems(
+          list.map((s) => ({
+            id: s.id || generateId(),
+            startTime: s.startTime || '09:00',
+            endTime: s.endTime || '10:00',
+            title: s.title || '',
+            categoryId: s.categoryId || '',
+            memo: s.memo ?? '',
+            completed: Boolean(s.completed),
+            sourceChecklistId: s.sourceChecklistId,
+            linkedGoalDomainId: s.linkedGoalDomainId,
+          }))
+        );
+      }
+    }
+  }
+
+  const settings: AppSettings = {
+    showFreeSlots:
+      typeof parsed.settings?.showFreeSlots === 'boolean'
+        ? parsed.settings.showFreeSlots
+        : DEFAULT_SETTINGS.showFreeSlots,
+    autoApplyWeekdayPatterns:
+      typeof parsed.settings?.autoApplyWeekdayPatterns === 'boolean'
+        ? parsed.settings.autoApplyWeekdayPatterns
+        : DEFAULT_SETTINGS.autoApplyWeekdayPatterns,
+  };
+
+  return {
+    categories: Array.isArray(parsed.categories) ? parsed.categories : [],
+    palettes: savedPalettes,
+    schedulesByDate,
+    patterns: Array.isArray(parsed.patterns)
+      ? normalizePatterns(parsed.patterns)
+      : [],
+    checklistItems: Array.isArray(parsed.checklistItems)
+      ? parsed.checklistItems.map((c) => ({
+          id: c.id || `chk-${generateId()}`,
+          title: c.title || '',
+          categoryId: c.categoryId || '',
+          memo: c.memo ?? '',
+          completed: Boolean(c.completed),
+          pinned: Boolean(c.pinned),
+          createdAt:
+            typeof c.createdAt === 'number' ? c.createdAt : Date.now(),
+        }))
+      : [],
+    goalDomains,
+    settings,
   };
 }
 
@@ -266,44 +393,12 @@ export function loadAppData(): AppData {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) {
       const initial = createInitialData();
-      // Migrate existing fluxo_goal_domains if present on same origin
       initial.goalDomains = loadLegacyOrDefaultGoalDomains();
       saveAppData(initial);
       return initial;
     }
     const parsed = JSON.parse(raw) as Partial<AppData>;
-    const savedPalettes =
-      Array.isArray(parsed.palettes) && parsed.palettes.length > 0
-        ? DEFAULT_PALETTES.map((def) => {
-            const found = parsed.palettes?.find((p) => p.id === def.id);
-            return found ? { ...def, ...found } : { ...def };
-          })
-        : DEFAULT_PALETTES.map((p) => ({ ...p }));
-
-    const goalDomains = Array.isArray(parsed.goalDomains)
-      ? normalizeGoalDomains(parsed.goalDomains)
-      : loadLegacyOrDefaultGoalDomains();
-
-    return {
-      categories: Array.isArray(parsed.categories) ? parsed.categories : [],
-      palettes: savedPalettes,
-      schedulesByDate:
-        parsed.schedulesByDate && typeof parsed.schedulesByDate === 'object'
-          ? parsed.schedulesByDate
-          : {},
-      patterns: Array.isArray(parsed.patterns) ? parsed.patterns : [],
-      checklistItems: Array.isArray(parsed.checklistItems)
-        ? parsed.checklistItems.map((c) => ({
-            id: c.id || `chk-${generateId()}`,
-            title: c.title || '',
-            categoryId: c.categoryId || '',
-            memo: c.memo ?? '',
-            completed: Boolean(c.completed),
-            createdAt: typeof c.createdAt === 'number' ? c.createdAt : Date.now(),
-          }))
-        : [],
-      goalDomains,
-    };
+    return normalizeFullAppData(parsed, true);
   } catch {
     return createInitialData();
   }
@@ -314,5 +409,23 @@ export function saveAppData(data: AppData): void {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
   } catch {
     // Ignore storage quota errors safely
+  }
+}
+
+export function parseBackupJson(jsonText: string): AppData | null {
+  try {
+    const parsed = JSON.parse(jsonText);
+    if (!parsed || typeof parsed !== 'object') return null;
+    if (
+      !('schedulesByDate' in parsed) &&
+      !('categories' in parsed) &&
+      !('checklistItems' in parsed) &&
+      !('goalDomains' in parsed)
+    ) {
+      return null;
+    }
+    return normalizeFullAppData(parsed as Partial<AppData>, false);
+  } catch {
+    return null;
   }
 }

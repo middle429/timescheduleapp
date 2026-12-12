@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
-import { ArrowUpDown, Plus, Check } from 'lucide-react';
+import { ArrowUpDown, Check, Plus, Repeat, Target } from 'lucide-react';
 import {
   Category,
   ColorPalette,
+  GoalDomain,
   resolveCategoryColor,
 } from '../types';
 import { TagColorPicker } from './TagColorPicker';
@@ -14,12 +15,15 @@ export interface ScheduleDraft {
   title: string;
   categoryId: string;
   memo: string;
+  linkedGoalDomainId?: string;
+  pinned?: boolean;
 }
 
 interface ScheduleEditorFieldsProps {
   draft: ScheduleDraft;
   categories: Category[];
   palettes: ColorPalette[];
+  goalDomains?: GoalDomain[];
   onChange: (next: ScheduleDraft) => void;
   onAddCategory: (
     name: string,
@@ -31,6 +35,7 @@ interface ScheduleEditorFieldsProps {
   onOpenTagManager?: () => void;
   autoFocusTitle?: boolean;
   showTimeRange?: boolean;
+  showRoutineToggle?: boolean;
   titlePlaceholder?: string;
 }
 
@@ -38,6 +43,7 @@ export const ScheduleEditorFields: React.FC<ScheduleEditorFieldsProps> = ({
   draft,
   categories,
   palettes,
+  goalDomains = [],
   onChange,
   onAddCategory,
   onUpdatePresetColor,
@@ -45,6 +51,7 @@ export const ScheduleEditorFields: React.FC<ScheduleEditorFieldsProps> = ({
   onOpenTagManager,
   autoFocusTitle = false,
   showTimeRange = true,
+  showRoutineToggle = false,
   titlePlaceholder = '予定名',
 }) => {
   const [addingCat, setAddingCat] = useState(false);
@@ -205,6 +212,56 @@ export const ScheduleEditorFields: React.FC<ScheduleEditorFieldsProps> = ({
             </button>
           </div>
         </motion.div>
+      )}
+
+      {/* Goal Domain Link Pills (for Schedule items) */}
+      {showTimeRange && goalDomains.length > 0 && (
+        <div className="category-choices-wrap">
+          {goalDomains.map((dom) => {
+            const domColor = resolveCategoryColor(dom, palettes);
+            const linked = draft.linkedGoalDomainId === dom.id;
+            return (
+              <motion.button
+                key={dom.id}
+                type="button"
+                whileTap={{ scale: 0.94 }}
+                className={`cat-filter-pill ${linked ? 'is-active-pill' : ''}`}
+                onClick={() =>
+                  onChange({
+                    ...draft,
+                    linkedGoalDomainId: linked ? undefined : dom.id,
+                  })
+                }
+                style={
+                  linked
+                    ? {
+                        borderColor: `${domColor}99`,
+                        boxShadow: `0 0 12px ${domColor}24`,
+                      }
+                    : undefined
+                }
+              >
+                <Target size={12} style={{ color: domColor }} />
+                <span>{dom.name}</span>
+              </motion.button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Routine Pin Toggle (for Checklist items) */}
+      {showRoutineToggle && (
+        <div className="category-choices-wrap">
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.94 }}
+            className={`cat-filter-pill ${draft.pinned ? 'is-active-pill' : ''}`}
+            onClick={() => onChange({ ...draft, pinned: !draft.pinned })}
+          >
+            <Repeat size={13} />
+            <span>ルーティン</span>
+          </motion.button>
+        </div>
       )}
 
       <textarea

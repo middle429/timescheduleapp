@@ -34,12 +34,15 @@ export interface ScheduleItem {
   categoryId: string;
   memo: string;
   completed: boolean;
+  sourceChecklistId?: string;
+  linkedGoalDomainId?: string;
 }
 
 export interface SchedulePattern {
   id: string;
   name: string;
   items: ScheduleItem[];
+  weekdays?: number[]; // 0 (Sun) .. 6 (Sat)
 }
 
 export interface ChecklistItem {
@@ -48,6 +51,7 @@ export interface ChecklistItem {
   categoryId: string;
   memo: string;
   completed: boolean;
+  pinned?: boolean; // Routine item that resets instead of being bulk-deleted
   createdAt: number;
 }
 
@@ -78,6 +82,11 @@ export interface GoalDomain {
   reflections: GoalReflectionItem[];
 }
 
+export interface AppSettings {
+  showFreeSlots: boolean;
+  autoApplyWeekdayPatterns: boolean;
+}
+
 export interface AppData {
   categories: Category[];
   palettes: ColorPalette[];
@@ -85,6 +94,7 @@ export interface AppData {
   patterns: SchedulePattern[];
   checklistItems: ChecklistItem[];
   goalDomains: GoalDomain[];
+  settings: AppSettings;
 }
 
 export function getPaletteById(
