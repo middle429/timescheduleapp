@@ -306,9 +306,9 @@ export const LogGoalSessionSheet: React.FC<LogGoalSessionSheetProps> = ({
                     className="cat-filter-pill"
                     onClick={onOpenSubCategoryManager}
                     aria-label="カテゴリー順序編集"
+                    title="カテゴリー順序編集"
                   >
                     <ArrowUpDown size={13} />
-                    <span>編集</span>
                   </button>
                 )}
               </div>

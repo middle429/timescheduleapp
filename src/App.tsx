@@ -1673,9 +1673,9 @@ export const App: React.FC = () => {
                   className="pinned-tag-edit-btn"
                   onClick={() => setCategorySheetOpen(true)}
                   aria-label="タグ編集"
+                  title="タグ編集"
                 >
-                  <Tag size={13} />
-                  <span>編集</span>
+                  <Tag size={14} />
                 </motion.button>
               </div>
             ) : (
@@ -1727,9 +1727,9 @@ export const App: React.FC = () => {
                     className="pinned-tag-edit-btn"
                     onClick={() => setGoalSubCatSheetOpen(true)}
                     aria-label="カテゴリー編集"
+                    title="カテゴリー編集"
                   >
-                    <Tag size={13} />
-                    <span>編集</span>
+                    <Tag size={14} />
                   </motion.button>
                 </div>
               )
@@ -1785,12 +1785,13 @@ export const App: React.FC = () => {
 
                   <motion.button
                     type="button"
-                    whileTap={{ scale: 0.94 }}
-                    className={`dock-secondary-btn ${activePattern ? 'is-active-dock-btn' : ''}`}
+                    whileTap={{ scale: 0.92 }}
+                    className={`dock-icon-btn ${activePattern ? 'is-active-dock-btn' : ''}`}
                     onClick={() => setPatternSheetOpen(true)}
+                    aria-label="パターン"
+                    title="パターン"
                   >
-                    <Layers size={15} />
-                    パターン
+                    <Layers size={16} />
                   </motion.button>
 
                   <motion.button
@@ -1812,24 +1813,26 @@ export const App: React.FC = () => {
                   {completedPinnedCount > 0 && (
                     <motion.button
                       type="button"
-                      whileTap={{ scale: 0.94 }}
-                      className="dock-secondary-btn is-active-dock-btn"
+                      whileTap={{ scale: 0.92 }}
+                      className="dock-icon-btn is-active-dock-btn"
                       onClick={handleResetRoutineChecklist}
+                      aria-label="ルーティンを未実施に戻す"
+                      title="ルーティンを未実施に戻す"
                     >
-                      <RotateCcw size={14} />
-                      ルーティン戻す
+                      <RotateCcw size={16} />
                     </motion.button>
                   )}
 
                   {unpinnedDoneCount > 0 && (
                     <motion.button
                       type="button"
-                      whileTap={{ scale: 0.94 }}
-                      className="dock-secondary-btn subtle-danger"
+                      whileTap={{ scale: 0.92 }}
+                      className="dock-icon-btn subtle-danger"
                       onClick={handleClearCompletedChecklist}
+                      aria-label="実施済を削除"
+                      title="実施済を削除"
                     >
-                      <Trash2 size={14} />
-                      実施済を削除
+                      <Trash2 size={16} />
                     </motion.button>
                   )}
 

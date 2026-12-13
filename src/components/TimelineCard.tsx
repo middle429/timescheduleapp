@@ -283,67 +283,72 @@ export const TimelineCard: React.FC<TimelineCardProps> = ({
               {!item.completed && (
                 <motion.button
                   type="button"
-                  whileTap={{ scale: 0.92 }}
-                  className={`mini-action-btn ${isActiveNow ? 'is-primary-subtle' : ''}`}
+                  whileTap={{ scale: 0.9 }}
+                  className={`card-icon-action-btn ${isActiveNow ? 'is-primary-subtle' : ''}`}
+                  aria-label="集中タイマー"
+                  title="集中タイマー"
                   onClick={(e) => {
                     e.stopPropagation();
                     onOpenFocusTimer(item);
                   }}
                 >
-                  <Timer size={13} />
-                  集中
+                  <Timer size={14} />
                 </motion.button>
               )}
 
               {linkedGoalDomain && (
                 <motion.button
                   type="button"
-                  whileTap={{ scale: 0.92 }}
-                  className="mini-action-btn"
+                  whileTap={{ scale: 0.9 }}
+                  className="card-icon-action-btn"
+                  aria-label="復習・課題"
+                  title="復習・課題"
                   onClick={(e) => {
                     e.stopPropagation();
                     onOpenGoalBriefing(linkedGoalDomain.id);
                   }}
                 >
-                  <Target size={13} />
-                  復習
+                  <Target size={14} />
                 </motion.button>
               )}
 
               <motion.button
                 type="button"
-                whileTap={{ scale: 0.92 }}
-                className={`mini-action-btn ${item.completed ? 'is-done' : ''}`}
+                whileTap={{ scale: 0.9 }}
+                className={`card-icon-action-btn ${item.completed ? 'is-done' : ''}`}
+                aria-label="完了"
+                title="完了"
                 onClick={(e) => {
                   e.stopPropagation();
                   onToggleComplete();
                 }}
               >
-                <Check size={13} />
-                完了
+                <Check size={15} />
               </motion.button>
 
               <motion.button
                 type="button"
-                whileTap={{ scale: 0.92 }}
-                className="mini-action-btn"
+                whileTap={{ scale: 0.9 }}
+                className="card-icon-action-btn"
+                aria-label="編集"
+                title="編集"
                 onClick={startEdit}
               >
-                <Pencil size={13} />
-                編集
+                <Pencil size={14} />
               </motion.button>
 
               <motion.button
                 type="button"
-                whileTap={{ scale: 0.92 }}
-                className="mini-action-btn danger"
+                whileTap={{ scale: 0.9 }}
+                className="card-icon-action-btn danger"
+                aria-label="削除"
+                title="削除"
                 onClick={(e) => {
                   e.stopPropagation();
                   onDelete();
                 }}
               >
-                <Trash2 size={13} />
-                削除
+                <Trash2 size={14} />
               </motion.button>
             </div>
 

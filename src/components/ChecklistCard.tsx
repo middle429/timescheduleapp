@@ -197,7 +197,7 @@ export const ChecklistCard: React.FC<ChecklistCardProps> = ({
         ) : (
           <>
             <div className="card-top-meta">
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <div className="card-meta-left-inline">
                 <span
                   className={`checklist-status-tag ${item.completed ? 'done' : 'todo'}`}
                 >
@@ -205,9 +205,8 @@ export const ChecklistCard: React.FC<ChecklistCardProps> = ({
                 </span>
 
                 {item.pinned && (
-                  <span className="routine-pin-badge">
+                  <span className="routine-pin-badge" title="ルーティン">
                     <Repeat size={11} />
-                    <span>ルーティン</span>
                   </span>
                 )}
               </div>
@@ -255,74 +254,74 @@ export const ChecklistCard: React.FC<ChecklistCardProps> = ({
               {!item.completed && (
                 <motion.button
                   type="button"
-                  whileTap={{ scale: 0.92 }}
-                  className="mini-action-btn"
+                  whileTap={{ scale: 0.9 }}
+                  className="card-icon-action-btn"
+                  aria-label="予定へ追加"
+                  title="予定へ追加"
                   onClick={(e) => {
                     e.stopPropagation();
                     onSendToSchedule();
                   }}
                 >
-                  <CalendarPlus size={13} />
-                  予定へ
+                  <CalendarPlus size={14} />
                 </motion.button>
               )}
 
               <motion.button
                 type="button"
-                whileTap={{ scale: 0.92 }}
-                className={`mini-action-btn ${item.pinned ? 'is-done' : ''}`}
+                whileTap={{ scale: 0.9 }}
+                className={`card-icon-action-btn ${item.pinned ? 'is-done' : ''}`}
                 aria-label="ルーティン切替"
+                title="ルーティン切替"
                 onClick={(e) => {
                   e.stopPropagation();
                   onTogglePin();
                 }}
               >
-                <Repeat size={13} />
+                <Repeat size={14} />
               </motion.button>
 
               <motion.button
                 type="button"
-                whileTap={{ scale: 0.92 }}
-                className={`mini-action-btn ${!item.completed ? 'is-primary-subtle' : ''}`}
+                whileTap={{ scale: 0.9 }}
+                className={`card-icon-action-btn ${!item.completed ? 'is-primary-subtle' : ''}`}
+                aria-label={item.completed ? '未実施に戻す' : '実施済にする'}
+                title={item.completed ? '未実施に戻す' : '実施済にする'}
                 onClick={(e) => {
                   e.stopPropagation();
                   onToggleComplete();
                 }}
               >
                 {item.completed ? (
-                  <>
-                    <RotateCcw size={12} />
-                    未実施
-                  </>
+                  <RotateCcw size={14} />
                 ) : (
-                  <>
-                    <Check size={13} />
-                    実施
-                  </>
+                  <Check size={15} />
                 )}
               </motion.button>
 
               <motion.button
                 type="button"
-                whileTap={{ scale: 0.92 }}
-                className="mini-action-btn"
+                whileTap={{ scale: 0.9 }}
+                className="card-icon-action-btn"
+                aria-label="編集"
+                title="編集"
                 onClick={startEdit}
               >
-                <Pencil size={13} />
-                編集
+                <Pencil size={14} />
               </motion.button>
 
               <motion.button
                 type="button"
-                whileTap={{ scale: 0.92 }}
-                className="mini-action-btn danger"
+                whileTap={{ scale: 0.9 }}
+                className="card-icon-action-btn danger"
+                aria-label="削除"
+                title="削除"
                 onClick={(e) => {
                   e.stopPropagation();
                   onDelete();
                 }}
               >
-                <Trash2 size={13} />
-                削除
+                <Trash2 size={14} />
               </motion.button>
             </div>
           </>

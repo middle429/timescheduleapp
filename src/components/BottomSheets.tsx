@@ -264,30 +264,35 @@ export const PatternSheet: React.FC<PatternSheetProps> = ({
                     {activePatternId === null && (
                       <button
                         type="button"
-                        className="mini-action-btn is-primary-subtle"
+                        className="card-icon-action-btn is-primary-subtle"
+                        aria-label="適用"
+                        title="適用"
                         onClick={() => {
                           onApplyPatternToDate(pat.id);
                           onClose();
                         }}
                       >
-                        適用
+                        <Check size={14} />
                       </button>
                     )}
                     <button
                       type="button"
-                      className="mini-action-btn"
+                      className="card-icon-action-btn"
+                      aria-label="編集"
+                      title="編集"
                       onClick={() => {
                         onEditPattern(pat.id);
                         onClose();
                       }}
                     >
-                      編集
+                      <Pencil size={13} />
                     </button>
                     <button
                       type="button"
-                      className="mini-action-btn danger"
+                      className="card-icon-action-btn danger"
                       onClick={() => onDeletePattern(pat.id)}
                       aria-label="削除"
+                      title="削除"
                     >
                       <Trash2 size={13} />
                     </button>

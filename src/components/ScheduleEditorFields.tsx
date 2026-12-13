@@ -152,9 +152,9 @@ export const ScheduleEditorFields: React.FC<ScheduleEditorFieldsProps> = ({
             className="cat-filter-pill"
             onClick={onOpenTagManager}
             aria-label="タグ順序・色編集"
+            title="タグ順序・色編集"
           >
             <ArrowUpDown size={13} />
-            <span>編集</span>
           </button>
         )}
       </div>

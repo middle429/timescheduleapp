@@ -437,8 +437,10 @@ const ReflectionCard: React.FC<ReflectionCardProps> = ({
             <div className="card-actions-row">
               <motion.button
                 type="button"
-                whileTap={{ scale: 0.92 }}
-                className={`mini-action-btn ${!isMastered ? 'is-primary-subtle' : ''}`}
+                whileTap={{ scale: 0.9 }}
+                className={`card-icon-action-btn ${!isMastered ? 'is-primary-subtle' : ''}`}
+                aria-label={isMastered ? '戻す' : '完了'}
+                title={isMastered ? '戻す' : '完了'}
                 onClick={(e) => {
                   e.stopPropagation();
                   setSheenKey((k) => k + 1);
@@ -446,41 +448,37 @@ const ReflectionCard: React.FC<ReflectionCardProps> = ({
                 }}
               >
                 {isMastered ? (
-                  <>
-                    <RotateCcw size={12} />
-                    戻す
-                  </>
+                  <RotateCcw size={14} />
                 ) : (
-                  <>
-                    <Check size={13} />
-                    完了
-                  </>
+                  <Check size={15} />
                 )}
               </motion.button>
 
               {!isMastered && (
                 <motion.button
                   type="button"
-                  whileTap={{ scale: 0.92 }}
-                  className="mini-action-btn"
+                  whileTap={{ scale: 0.9 }}
+                  className="card-icon-action-btn"
+                  aria-label="編集"
+                  title="編集"
                   onClick={openEdit}
                 >
-                  <Pencil size={13} />
-                  編集
+                  <Pencil size={14} />
                 </motion.button>
               )}
 
               <motion.button
                 type="button"
-                whileTap={{ scale: 0.92 }}
-                className="mini-action-btn danger"
+                whileTap={{ scale: 0.9 }}
+                className="card-icon-action-btn danger"
+                aria-label="削除"
+                title="削除"
                 onClick={(e) => {
                   e.stopPropagation();
                   onDelete();
                 }}
               >
-                <Trash2 size={13} />
-                削除
+                <Trash2 size={14} />
               </motion.button>
             </div>
           </>
@@ -898,11 +896,12 @@ export const GoalDomainDetailView: React.FC<GoalDomainDetailViewProps> = ({
                     {selectedSubCategory === 'ALL' && (
                       <button
                         type="button"
-                        className="mini-action-btn danger"
+                        className="card-icon-action-btn danger"
+                        aria-label="削除"
+                        title="削除"
                         onClick={() => onDeleteSession(ses.id)}
                       >
-                        <Trash2 size={13} />
-                        削除
+                        <Trash2 size={14} />
                       </button>
                     )}
                   </div>

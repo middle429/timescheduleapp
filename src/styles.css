@@ -222,6 +222,8 @@ textarea {
   background: rgba(255, 255, 255, 0.07);
   border: 1px solid rgba(255, 255, 255, 0.14);
   color: var(--text-secondary);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .glance-pattern-badge {
@@ -649,9 +651,42 @@ textarea {
   padding-top: 9px;
   border-top: 1px solid rgba(255, 255, 255, 0.07);
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: 6px;
+  gap: 7px;
+}
+
+.card-icon-action-btn {
+  width: 33px;
+  height: 33px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+}
+
+.card-icon-action-btn.is-done,
+.card-icon-action-btn.is-primary-subtle {
+  color: var(--text-primary);
+  border-color: rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.13);
+}
+
+.card-icon-action-btn.danger {
+  color: rgba(235, 238, 246, 0.5);
+}
+
+.card-icon-action-btn.danger:active {
+  color: #fda4af;
+  border-color: rgba(251, 113, 133, 0.35);
 }
 
 .mini-action-btn {
@@ -665,6 +700,8 @@ textarea {
   color: var(--text-secondary);
   font-size: 0.75rem;
   font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
   transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease;
 }
@@ -710,6 +747,7 @@ textarea {
   color: var(--text-primary);
   font-size: 0.9rem;
   font-weight: 700;
+  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -757,18 +795,18 @@ textarea {
 }
 
 .pinned-tag-edit-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 6.5px 11.5px;
-  border-radius: 999px;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
   border: 1px solid rgba(255, 255, 255, 0.2);
   background: rgba(24, 27, 37, 0.88);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
   color: var(--text-primary);
-  font-size: 0.78rem;
-  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
   white-space: nowrap;
   cursor: pointer;
   flex-shrink: 0;
@@ -867,6 +905,31 @@ textarea {
   align-items: center;
   gap: 4px;
   white-space: nowrap;
+}
+
+.dock-icon-btn {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  background: rgba(255, 255, 255, 0.055);
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.dock-icon-btn.is-active-dock-btn {
+  color: var(--text-primary);
+  border-color: rgba(255, 255, 255, 0.35);
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.dock-icon-btn.subtle-danger {
+  color: var(--text-secondary);
 }
 
 .dock-secondary-btn {
@@ -989,6 +1052,7 @@ textarea {
   background: rgba(255, 255, 255, 0.06);
   font-size: 0.92rem;
   font-weight: 700;
+  white-space: nowrap;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1005,6 +1069,7 @@ textarea {
   color: var(--accent-ink);
   font-size: 0.93rem;
   font-weight: 700;
+  white-space: nowrap;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1175,6 +1240,8 @@ textarea {
   border-radius: 999px;
   font-size: 0.8rem;
   font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
   background: rgba(18, 20, 27, 0.65);
   border: 1px solid rgba(255, 255, 255, 0.11);
 }
@@ -1185,6 +1252,13 @@ textarea {
   background: rgba(255, 255, 255, 0.1);
 }
 
+.card-meta-left-inline {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
 .checklist-status-tag {
   font-size: 0.71rem;
   font-weight: 700;
@@ -1193,6 +1267,8 @@ textarea {
   border: 1px solid rgba(255, 255, 255, 0.16);
   background: rgba(255, 255, 255, 0.07);
   color: var(--text-primary);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .checklist-status-tag.done {
@@ -1253,12 +1329,13 @@ textarea {
   border-radius: 18px;
   border: none;
   background: transparent;
-  font-size: 0.83rem;
+  font-size: 0.81rem;
   font-weight: 700;
+  white-space: nowrap;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 5px;
   cursor: pointer;
   z-index: 1;
   color: var(--text-secondary);
@@ -1725,16 +1802,16 @@ textarea {
 }
 
 .routine-pin-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 0.69rem;
-  font-weight: 700;
-  padding: 2px 8px;
-  border-radius: 999px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
   border: 1px solid rgba(255, 255, 255, 0.16);
   background: rgba(255, 255, 255, 0.06);
   color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
 }
 
 .empty-slot-placeholder.empty-col {
@@ -1753,6 +1830,7 @@ textarea {
   color: var(--text-primary);
   font-size: 0.86rem;
   font-weight: 700;
+  white-space: nowrap;
   cursor: pointer;
 }
 
