@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { motion } from 'framer-motion';
 import {
   ArrowUpRight,
   CalendarPlus,
@@ -506,13 +505,8 @@ export const FocusTimerSheet: React.FC<FocusTimerSheetProps> = ({
 
           {/* Kinetic Monochrome Countdown Ring */}
           <div className="focus-ring-stage">
-            <motion.div
-              className="focus-ring-halo"
-              animate={{
-                scale: running ? [0.96, 1.05, 0.96] : 1,
-                opacity: running ? [0.22, 0.44, 0.22] : 0.16,
-              }}
-              transition={{ duration: 3.6, repeat: Infinity, ease: 'easeInOut' }}
+            <div
+              className={`focus-ring-halo ${running ? 'is-running' : ''}`}
             />
             <svg width="210" height="210" viewBox="0 0 210 210">
               <circle

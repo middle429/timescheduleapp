@@ -28,22 +28,13 @@ export const CheckNodeButton: React.FC<CheckNodeButtonProps> = ({
 
   return (
     <div className="check-node-wrapper">
-      {isActiveNow && !completed && (
-        <motion.span
-          className="check-radar-ring"
-          animate={{ scale: [1, 1.85], opacity: [0.55, 0] }}
-          transition={{ duration: 2.1, repeat: Infinity, ease: 'easeOut' }}
-        />
-      )}
+      {isActiveNow && !completed && <span className="check-radar-ring" />}
 
       {burstId !== null && (
         <React.Fragment key={burstId}>
-          <motion.span
+          <span
             className="check-burst-ring"
-            initial={{ scale: 0.7, opacity: 0.9 }}
-            animate={{ scale: 2.25, opacity: 0 }}
-            transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
-            onAnimationComplete={() => setBurstId(null)}
+            onAnimationEnd={() => setBurstId(null)}
           />
           {SPARK_ANGLES.map((deg) => {
             const rad = (deg * Math.PI) / 180;
@@ -53,7 +44,7 @@ export const CheckNodeButton: React.FC<CheckNodeButtonProps> = ({
               <motion.span
                 key={deg}
                 className="check-spark-dot"
-                initial={{ x: 0, y: 0, scale: 1, opacity: 0.95 }}
+                initial={{ x: 0, y: 0, scale: 0.9, opacity: 0.92 }}
                 animate={{ x: tx, y: ty, scale: 0.2, opacity: 0 }}
                 transition={{ duration: 0.48, ease: [0.16, 1, 0.3, 1] }}
               />
@@ -110,13 +101,5 @@ export const GlassSheenSweep: React.FC<GlassSheenSweepProps> = ({
   triggerKey,
 }) => {
   if (triggerKey === 0) return null;
-  return (
-    <motion.div
-      key={triggerKey}
-      className="glass-sheen-sweep"
-      initial={{ x: '-130%', opacity: 0.9 }}
-      animate={{ x: '220%', opacity: 0 }}
-      transition={{ duration: 0.72, ease: [0.22, 1, 0.36, 1] }}
-    />
-  );
+  return <div key={triggerKey} className="glass-sheen-sweep" />;
 };

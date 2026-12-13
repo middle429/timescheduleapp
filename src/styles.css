@@ -10,6 +10,154 @@
   }
 }
 
+@keyframes ambientBeamFloat {
+  0%,
+  100% {
+    opacity: 0.2;
+    transform: translateZ(0) scale(1) rotate(-2deg);
+  }
+  50% {
+    opacity: 0.34;
+    transform: translateZ(0) scale(1.06) rotate(2deg);
+  }
+}
+
+@keyframes ambientBeamFloatActive {
+  0%,
+  100% {
+    opacity: 0.32;
+    transform: translateZ(0) scale(1) rotate(-2deg);
+  }
+  50% {
+    opacity: 0.5;
+    transform: translateZ(0) scale(1.07) rotate(2deg);
+  }
+}
+
+@keyframes ambientRippleExpand {
+  0% {
+    opacity: 0;
+    transform: translateZ(0) scale(0.06);
+  }
+  18% {
+    opacity: 0.26;
+  }
+  100% {
+    opacity: 0;
+    transform: translateZ(0) scale(1);
+  }
+}
+
+@keyframes orbRadarWave {
+  0% {
+    opacity: 0;
+    transform: translateZ(0) scale(0.85);
+  }
+  22% {
+    opacity: 0.46;
+  }
+  88%,
+  100% {
+    opacity: 0;
+    transform: translateZ(0) scale(2.25);
+  }
+}
+
+@keyframes checkRadarWave {
+  0% {
+    opacity: 0;
+    transform: translateZ(0) scale(0.88);
+  }
+  22% {
+    opacity: 0.46;
+  }
+  88%,
+  100% {
+    opacity: 0;
+    transform: translateZ(0) scale(1.88);
+  }
+}
+
+@keyframes checkBurstWave {
+  0% {
+    opacity: 0;
+    transform: translateZ(0) scale(0.74);
+  }
+  16% {
+    opacity: 0.78;
+  }
+  100% {
+    opacity: 0;
+    transform: translateZ(0) scale(2.25);
+  }
+}
+
+@keyframes nowCometSweep {
+  0% {
+    opacity: 0;
+    transform: translate3d(-115%, 0, 0);
+  }
+  14% {
+    opacity: 0.95;
+  }
+  60% {
+    opacity: 0.95;
+  }
+  76%,
+  100% {
+    opacity: 0;
+    transform: translate3d(390%, 0, 0);
+  }
+}
+
+@keyframes liveDotPulse {
+  0%,
+  100% {
+    opacity: 0.4;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes activeLivePulse {
+  0%,
+  100% {
+    opacity: 0.38;
+    transform: translateZ(0) scale(0.86);
+  }
+  50% {
+    opacity: 1;
+    transform: translateZ(0) scale(1.18);
+  }
+}
+
+@keyframes glassSheenSweepAnim {
+  0% {
+    opacity: 0;
+    transform: translate3d(-145%, 0, 0) skewX(-18deg);
+  }
+  18% {
+    opacity: 0.88;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(235%, 0, 0) skewX(-18deg);
+  }
+}
+
+@keyframes focusHaloBreathe {
+  0%,
+  100% {
+    opacity: 0.22;
+    transform: translateZ(0) scale(0.96);
+  }
+  50% {
+    opacity: 0.44;
+    transform: translateZ(0) scale(1.05);
+  }
+}
+
 :root {
   --bg-deep-1: #07080b;
   --bg-deep-2: #0a0c11;
@@ -134,25 +282,40 @@ textarea {
     transparent 74%
   );
   filter: blur(28px);
+  opacity: 0.2;
+  will-change: transform, opacity;
+  animation: ambientBeamFloat 11s ease-in-out infinite;
+}
+
+.minimal-light-beam.is-active-now {
+  animation-name: ambientBeamFloatActive;
 }
 
 .ambient-ripples-layer {
   position: absolute;
   inset: 0;
   overflow: hidden;
+  pointer-events: none;
 }
 
 .ambient-ripple-ring {
   position: absolute;
-  transform: translate(-50%, -50%);
+  width: 520px;
+  height: 520px;
+  margin-left: -260px;
+  margin-top: -260px;
   border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.28);
+  border: 1px solid rgba(255, 255, 255, 0.26);
   background: radial-gradient(
     circle,
     transparent 60%,
-    rgba(255, 255, 255, 0.05) 85%,
+    rgba(255, 255, 255, 0.045) 85%,
     transparent 100%
   );
+  opacity: 0;
+  transform: translateZ(0) scale(0.06);
+  will-change: transform, opacity;
+  animation: ambientRippleExpand 1.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
   pointer-events: none;
 }
 
@@ -262,6 +425,7 @@ textarea {
   border-radius: 50%;
   background: #ffffff;
   box-shadow: 0 0 8px rgba(255, 255, 255, 0.8);
+  animation: liveDotPulse 2.4s ease-in-out infinite;
 }
 
 /* Scrollable Timeline Area */
@@ -327,7 +491,10 @@ textarea {
   position: absolute;
   inset: 0;
   border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.75);
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  opacity: 0;
+  will-change: transform, opacity;
+  animation: orbRadarWave 2.6s ease-out infinite;
   pointer-events: none;
 }
 
@@ -350,6 +517,7 @@ textarea {
 
 .now-line-comet {
   position: absolute;
+  left: 0;
   top: 0;
   bottom: 0;
   width: 34%;
@@ -359,6 +527,9 @@ textarea {
     rgba(255, 255, 255, 0.95) 50%,
     transparent 100%
   );
+  opacity: 0;
+  will-change: transform, opacity;
+  animation: nowCometSweep 4.6s ease-in-out infinite;
 }
 
 .now-time-tag {
@@ -391,12 +562,25 @@ textarea {
   z-index: 2;
 }
 
-.check-radar-ring,
+.check-radar-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.72);
+  opacity: 0;
+  will-change: transform, opacity;
+  animation: checkRadarWave 2.4s ease-out infinite;
+  pointer-events: none;
+}
+
 .check-burst-ring {
   position: absolute;
   inset: 0;
   border-radius: 50%;
-  border: 1.5px solid rgba(255, 255, 255, 0.75);
+  border: 1.5px solid rgba(255, 255, 255, 0.78);
+  opacity: 0;
+  will-change: transform, opacity;
+  animation: checkBurstWave 0.58s cubic-bezier(0.16, 1, 0.3, 1) forwards;
   pointer-events: none;
 }
 
@@ -493,6 +677,7 @@ textarea {
 
 .glass-sheen-sweep {
   position: absolute;
+  left: 0;
   top: 0;
   bottom: 0;
   width: 65%;
@@ -502,7 +687,10 @@ textarea {
     rgba(255, 255, 255, 0.13) 48%,
     transparent 100%
   );
-  transform: skewX(-18deg);
+  opacity: 0;
+  transform: translate3d(-145%, 0, 0) skewX(-18deg);
+  will-change: transform, opacity;
+  animation: glassSheenSweepAnim 0.74s cubic-bezier(0.22, 1, 0.36, 1) forwards;
   pointer-events: none;
   z-index: 4;
 }
@@ -581,6 +769,8 @@ textarea {
   border-radius: 50%;
   background: #ffffff;
   box-shadow: 0 0 8px rgba(255, 255, 255, 0.95);
+  will-change: transform, opacity;
+  animation: activeLivePulse 2s ease-in-out infinite;
 }
 
 .card-category-pill {
@@ -1997,7 +2187,13 @@ textarea {
     rgba(255, 255, 255, 0.16) 0%,
     transparent 72%
   );
+  opacity: 0.16;
+  will-change: transform, opacity;
   pointer-events: none;
+}
+
+.focus-ring-halo.is-running {
+  animation: focusHaloBreathe 3.6s ease-in-out infinite;
 }
 
 .focus-ring-center {

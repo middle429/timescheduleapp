@@ -99,26 +99,42 @@ export const App: React.FC = () => {
   const phoneRef = useRef<HTMLDivElement | null>(null);
   const [ripples, setRipples] = useState<AmbientRipple[]>([]);
 
-  const emitRipple = useCallback((clientX?: number, clientY?: number) => {
-    let x = 50;
-    let y = 45;
-    if (
-      typeof clientX === 'number' &&
-      typeof clientY === 'number' &&
-      phoneRef.current
-    ) {
-      const rect = phoneRef.current.getBoundingClientRect();
-      if (rect.width > 0 && rect.height > 0) {
-        x = Math.min(95, Math.max(5, ((clientX - rect.left) / rect.width) * 100));
-        y = Math.min(95, Math.max(5, ((clientY - rect.top) / rect.height) * 100));
-      }
-    }
-    const id = Date.now() + Math.random();
-    setRipples((prev) => [...prev.slice(-3), { id, x, y }]);
-    window.setTimeout(() => {
-      setRipples((prev) => prev.filter((r) => r.id !== id));
-    }, 1250);
+  const removeRipple = useCallback((id: number) => {
+    setRipples((prev) => prev.filter((r) => r.id !== id));
   }, []);
+
+  const pushRipplePercent = useCallback(
+    (xPct: number, yPct: number) => {
+      const x = Math.min(95, Math.max(5, xPct));
+      const y = Math.min(95, Math.max(5, yPct));
+      const id = Date.now() + Math.random();
+      setRipples((prev) => [...prev.slice(-3), { id, x, y }]);
+      window.setTimeout(() => {
+        removeRipple(id);
+      }, 1600);
+    },
+    [removeRipple]
+  );
+
+  const emitRipple = useCallback(
+    (clientX?: number, clientY?: number) => {
+      let x = 50;
+      let y = 45;
+      if (
+        typeof clientX === 'number' &&
+        typeof clientY === 'number' &&
+        phoneRef.current
+      ) {
+        const rect = phoneRef.current.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          x = ((clientX - rect.left) / rect.width) * 100;
+          y = ((clientY - rect.top) / rect.height) * 100;
+        }
+      }
+      pushRipplePercent(x, y);
+    },
+    [pushRipplePercent]
+  );
 
   // Schedule / Pattern / Tag states
   const [activePatternId, setActivePatternId] = useState<string | null>(null);
@@ -165,11 +181,21 @@ export const App: React.FC = () => {
     saveAppData(data);
   }, [data]);
 
-  // Live clock tick every 15s
+  // Live clock tick (only re-render when minute/date actually changes)
   useEffect(() => {
     const timer = window.setInterval(() => {
-      setNow(new Date());
-    }, 15000);
+      setNow((prev) => {
+        const next = new Date();
+        if (
+          prev.getMinutes() === next.getMinutes() &&
+          prev.getHours() === next.getHours() &&
+          prev.getDate() === next.getDate()
+        ) {
+          return prev;
+        }
+        return next;
+      });
+    }, 10000);
     return () => window.clearInterval(timer);
   }, []);
 
@@ -494,7 +520,7 @@ export const App: React.FC = () => {
         checklistItems: updatedChecklist,
       };
     });
-    emitRipple(12, 42);
+    pushRipplePercent(14, 42);
   };
 
   const handleUpdateItem = (updated: ScheduleItem) => {
@@ -598,7 +624,7 @@ export const App: React.FC = () => {
         schedulesByDate: nextSchedulesByDate,
       };
     });
-    emitRipple(12, 42);
+    pushRipplePercent(14, 42);
   };
 
   const handleToggleChecklistPin = (id: string) => {
@@ -633,7 +659,7 @@ export const App: React.FC = () => {
           : prev.schedulesByDate,
       };
     });
-    emitRipple(35, 86);
+    pushRipplePercent(35, 86);
   };
 
   const handleUpdateChecklistItem = (updated: ChecklistItem) => {
@@ -662,7 +688,7 @@ export const App: React.FC = () => {
       ),
     }));
     setSelectedItemId(null);
-    emitRipple(35, 86);
+    pushRipplePercent(35, 86);
   };
 
   // Tag / Category CRUD, Reorder, Visibility & Custom/Preset Colors
@@ -998,7 +1024,7 @@ export const App: React.FC = () => {
           : r
       ),
     }));
-    emitRipple(12, 42);
+    pushRipplePercent(14, 42);
   };
 
   const handleToggleGoalMastered = (itemId: string) => {
@@ -1093,24 +1119,11 @@ export const App: React.FC = () => {
       className="now-indicator-row"
     >
       <div className="now-orb">
-        <motion.span
-          className="now-orb-radar"
-          animate={{ scale: [1, 2.2], opacity: [0.55, 0] }}
-          transition={{ duration: 2.3, repeat: Infinity, ease: 'easeOut' }}
-        />
+        <span className="now-orb-radar" />
         <span className="now-orb-core" />
       </div>
       <div className="now-line">
-        <motion.span
-          className="now-line-comet"
-          animate={{ x: ['-100%', '380%'] }}
-          transition={{
-            duration: 3.4,
-            repeat: Infinity,
-            ease: 'easeInOut',
-            repeatDelay: 1.2,
-          }}
-        />
+        <span className="now-line-comet" />
       </div>
       <span className="now-time-tag num-font">{nowHHMM}</span>
     </motion.div>
@@ -1136,6 +1149,7 @@ export const App: React.FC = () => {
         <FluidBackground
           ripples={ripples}
           isActiveNow={Boolean(ongoingItem)}
+          onRippleDone={removeRipple}
         />
 
         <div className="screen-content">
@@ -1233,11 +1247,7 @@ export const App: React.FC = () => {
 
             <div className="glance-right-meta">
               <div className="live-clock-chip num-font">
-                <motion.span
-                  className="live-dot"
-                  animate={{ opacity: [0.4, 1, 0.4] }}
-                  transition={{ duration: 2.4, repeat: Infinity, ease: 'easeInOut' }}
-                />
+                <span className="live-dot" />
                 <span>{nowHHMM}</span>
               </div>
             </div>

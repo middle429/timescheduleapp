@@ -207,13 +207,7 @@ export const TimelineCard: React.FC<TimelineCardProps> = ({
               <span
                 className={`card-time-range num-font ${isActiveNow ? 'is-active-now' : ''}`}
               >
-                {isActiveNow && (
-                  <motion.span
-                    className="active-live-indicator"
-                    animate={{ opacity: [0.35, 1, 0.35], scale: [0.85, 1.18, 0.85] }}
-                    transition={{ duration: 2, repeat: Infinity, ease: 'easeInOut' }}
-                  />
-                )}
+                {isActiveNow && <span className="active-live-indicator" />}
                 <span>
                   {item.startTime} - {item.endTime}
                 </span>
