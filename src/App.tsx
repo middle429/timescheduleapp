@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { LayoutGroup, motion } from 'framer-motion';
 import {
   ArrowLeft,
+  Calendar,
   CalendarClock,
   ChevronLeft,
   ChevronRight,
@@ -37,6 +38,13 @@ import {
   sortScheduleItems,
   timeToMinutes,
 } from './storage';
+import {
+  GCalCacheData,
+  clearGCalCache,
+  fetchGoogleCalendarRange,
+  loadGCalCache,
+  parseGasEndpointInput,
+} from './googleCalendar';
 import { AmbientRipple, FluidBackground } from './components/FluidBackground';
 import { TimelineCard } from './components/TimelineCard';
 import { ChecklistCard } from './components/ChecklistCard';
@@ -176,6 +184,113 @@ export const App: React.FC = () => {
   const [focusTimerItemId, setFocusTimerItemId] = useState<string | null>(null);
   const [insightsSheetOpen, setInsightsSheetOpen] = useState(false);
 
+  // Read-only Google Calendar Auto-Fetch cache & sync state
+  const [gcalCache, setGcalCache] = useState<GCalCacheData | null>(() =>
+    loadGCalCache()
+  );
+  const gcalCacheRef = useRef<GCalCacheData | null>(gcalCache);
+  useEffect(() => {
+    gcalCacheRef.current = gcalCache;
+  }, [gcalCache]);
+
+  const [gcalSyncStatus, setGcalSyncStatus] = useState<
+    'idle' | 'loading' | 'ok' | 'error'
+  >('idle');
+  const [gcalErrorText, setGcalErrorText] = useState<string>('');
+  const gcalSyncInFlightRef = useRef(false);
+
+  const runGoogleCalendarSync = useCallback(
+    async (
+      targetUrl: string,
+      targetKey: string,
+      centerDate: string
+    ): Promise<boolean> => {
+      if (!targetUrl || gcalSyncInFlightRef.current) return false;
+      gcalSyncInFlightRef.current = true;
+      setGcalSyncStatus('loading');
+      setGcalErrorText('');
+      try {
+        const { cache } = await fetchGoogleCalendarRange({
+          url: targetUrl,
+          key: targetKey,
+          centerDateKey: centerDate,
+          existingCache: gcalCacheRef.current,
+        });
+        setGcalCache(cache);
+        setGcalSyncStatus('ok');
+        return true;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : '';
+        setGcalSyncStatus('error');
+        if (msg === 'NOT_PUBLIC_JSON') {
+          setGcalErrorText(
+            'GASのデプロイ設定でアクセスできるユーザーを「全員」にしてください'
+          );
+        } else if (msg === 'INVALID_KEY') {
+          setGcalErrorText(
+            'キーが一致しません。①のスクリプトを再コピーして再デプロイしてください'
+          );
+        } else {
+          setGcalErrorText(
+            '予定を取得できませんでした。ウェブアプリURL（.../exec）を確認してください'
+          );
+        }
+        return false;
+      } finally {
+        gcalSyncInFlightRef.current = false;
+      }
+    },
+    []
+  );
+
+  // Auto-fetch on launch and when stepping outside cached date window
+  useEffect(() => {
+    const url = data.settings.googleCalendarUrl;
+    const key = data.settings.googleCalendarKey;
+    if (!url || !data.settings.showGoogleCalendar) return;
+
+    const cache = gcalCacheRef.current;
+    const stale = !cache || Date.now() - cache.fetchedAt > 10 * 60 * 1000;
+    const outOfWindow =
+      !cache ||
+      !cache.rangeStart ||
+      !cache.rangeEnd ||
+      selectedDate <= shiftDateKey(cache.rangeStart, 3) ||
+      selectedDate >= shiftDateKey(cache.rangeEnd, -3);
+
+    if (stale || outOfWindow) {
+      void runGoogleCalendarSync(url, key, selectedDate);
+    }
+  }, [
+    data.settings.googleCalendarUrl,
+    data.settings.googleCalendarKey,
+    data.settings.showGoogleCalendar,
+    selectedDate,
+    runGoogleCalendarSync,
+  ]);
+
+  // Silent background refresh when returning to the app after > 5 mins
+  useEffect(() => {
+    const onVis = () => {
+      if (document.visibilityState !== 'visible') return;
+      const url = data.settings.googleCalendarUrl;
+      const key = data.settings.googleCalendarKey;
+      if (!url || !data.settings.showGoogleCalendar) return;
+      const cache = gcalCacheRef.current;
+      if (!cache || Date.now() - cache.fetchedAt > 5 * 60 * 1000) {
+        void runGoogleCalendarSync(url, key, selectedDate);
+      }
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, [
+    data.settings.googleCalendarUrl,
+    data.settings.googleCalendarKey,
+    data.settings.showGoogleCalendar,
+    selectedDate,
+    runGoogleCalendarSync,
+  ]);
+
   // Persist to localStorage automatically
   useEffect(() => {
     saveAppData(data);
@@ -302,22 +417,87 @@ export const App: React.FC = () => {
     [data.categories]
   );
 
+  const isGCalActive = Boolean(
+    data.settings.googleCalendarUrl && data.settings.showGoogleCalendar
+  );
+
   useEffect(() => {
+    if (categoryFilterId === '__gcal__') {
+      if (!isGCalActive || viewMode !== 'schedule' || activePattern !== null) {
+        setCategoryFilterId('all');
+      }
+      return;
+    }
     if (categoryFilterId !== 'all') {
       const cat = categoryMap.get(categoryFilterId);
       if (!cat || cat.hidden) {
         setCategoryFilterId('all');
       }
     }
-  }, [categoryFilterId, categoryMap]);
+  }, [categoryFilterId, categoryMap, isGCalActive, viewMode, activePattern]);
 
-  // Raw items for current schedule view
-  const currentItems = useMemo(() => {
+  // Local-only items for the current schedule/pattern (used when saving a day as a template pattern)
+  const localScheduleItems = useMemo(() => {
     const list = activePattern
       ? activePattern.items
       : data.schedulesByDate[selectedDate] ?? [];
     return sortScheduleItems(list);
   }, [activePattern, data.schedulesByDate, selectedDate]);
+
+  // Google Calendar items converted to read-only runtime ScheduleItems for selectedDate
+  const googleItemsForSelectedDate = useMemo<ScheduleItem[]>(() => {
+    if (
+      activePattern !== null ||
+      !isGCalActive ||
+      !gcalCache?.eventsByDate
+    ) {
+      return [];
+    }
+    const dayEvents = gcalCache.eventsByDate[selectedDate] ?? [];
+    if (dayEvents.length === 0) return [];
+    const hiddenIds = new Set(data.settings.hiddenGoogleCalendarIds || []);
+    const doneMap = data.settings.googleCompletedMap || {};
+
+    return dayEvents
+      .filter((ev) => !hiddenIds.has(ev.calendarId))
+      .map((ev) => {
+        const matchedDom = data.goalDomains.find(
+          (d) => d.name.length > 0 && ev.title.includes(d.name)
+        );
+        return {
+          id: `gcal:${ev.id}`,
+          startTime: ev.allDay ? '00:00' : ev.startTime,
+          endTime: ev.allDay ? '23:59' : ev.endTime,
+          title: ev.title,
+          categoryId: '__gcal__',
+          memo: ev.memo,
+          completed: Boolean(doneMap[ev.id]),
+          linkedGoalDomainId: matchedDom?.id,
+          isGoogleCalendar: true,
+          isAllDay: ev.allDay,
+          googleCalendarId: ev.calendarId,
+          googleCalendarName: ev.calendarName,
+          googleCalendarColor: ev.color,
+        };
+      });
+  }, [
+    activePattern,
+    isGCalActive,
+    gcalCache,
+    selectedDate,
+    data.settings.hiddenGoogleCalendarIds,
+    data.settings.googleCompletedMap,
+    data.goalDomains,
+  ]);
+
+  // Unified items for current schedule view (local items + read-only Google Calendar events)
+  const currentItems = useMemo(() => {
+    if (googleItemsForSelectedDate.length === 0) return localScheduleItems;
+    return sortScheduleItems([
+      ...localScheduleItems,
+      ...googleItemsForSelectedDate,
+    ]);
+  }, [localScheduleItems, googleItemsForSelectedDate]);
 
   const focusTimerItem = useMemo(
     () =>
@@ -329,7 +509,12 @@ export const App: React.FC = () => {
 
   const visibleItems = useMemo(() => {
     if (categoryFilterId === 'all') return currentItems;
-    return currentItems.filter((item) => item.categoryId === categoryFilterId);
+    if (categoryFilterId === '__gcal__') {
+      return currentItems.filter((item) => Boolean(item.isGoogleCalendar));
+    }
+    return currentItems.filter(
+      (item) => !item.isGoogleCalendar && item.categoryId === categoryFilterId
+    );
   }, [currentItems, categoryFilterId]);
 
   // Checklist counts & filtered lists (Pinned routines rise to top)
@@ -353,7 +538,7 @@ export const App: React.FC = () => {
 
   const categoryFilteredChecklist = useMemo(() => {
     const base =
-      categoryFilterId === 'all'
+      categoryFilterId === 'all' || categoryFilterId === '__gcal__'
         ? allChecklist
         : allChecklist.filter((i) => i.categoryId === categoryFilterId);
     return [...base].sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)));
@@ -389,7 +574,7 @@ export const App: React.FC = () => {
     if (!showLiveTimeline) return null;
     return (
       currentItems.find((item) => {
-        if (item.completed) return false;
+        if (item.completed || item.isAllDay) return false;
         const s = timeToMinutes(item.startTime);
         const e = timeToMinutes(item.endTime);
         return e > s && nowMinutes >= s && nowMinutes < e;
@@ -402,6 +587,7 @@ export const App: React.FC = () => {
     if (visibleItems.length === 0) return 0;
     for (let i = 0; i < visibleItems.length; i++) {
       const item = visibleItems[i];
+      if (item.isAllDay) continue;
       const s = timeToMinutes(item.startTime);
       const e = timeToMinutes(item.endTime);
       if ((e > s && nowMinutes >= s && nowMinutes < e) || s > nowMinutes) {
@@ -410,6 +596,47 @@ export const App: React.FC = () => {
     }
     return visibleItems.length;
   }, [showLiveTimeline, visibleItems, nowMinutes]);
+
+  const handleConnectGoogleCalendar = async (
+    rawInput: string
+  ): Promise<boolean> => {
+    const parsed = parseGasEndpointInput(
+      rawInput,
+      data.settings.googleCalendarKey
+    );
+    if (!parsed) {
+      setGcalSyncStatus('error');
+      setGcalErrorText(
+        'GASのウェブアプリURL（https://script.google.com/macros/s/.../exec）を入力してください'
+      );
+      return false;
+    }
+    const ok = await runGoogleCalendarSync(
+      parsed.url,
+      parsed.key,
+      selectedDate
+    );
+    if (ok) {
+      handleUpdateSettings({
+        googleCalendarUrl: parsed.url,
+        googleCalendarKey: parsed.key,
+        showGoogleCalendar: true,
+      });
+      pushRipplePercent(50, 45);
+    }
+    return ok;
+  };
+
+  const handleDisconnectGoogleCalendar = () => {
+    clearGCalCache();
+    setGcalCache(null);
+    setGcalSyncStatus('idle');
+    setGcalErrorText('');
+    handleUpdateSettings({
+      googleCalendarUrl: '',
+      hiddenGoogleCalendarIds: [],
+    });
+  };
 
   // Settings updater
   const handleUpdateSettings = (patch: Partial<AppSettings>) => {
@@ -475,6 +702,29 @@ export const App: React.FC = () => {
   };
 
   const handleToggleComplete = (id: string, forceTrue = false) => {
+    if (id.startsWith('gcal:')) {
+      const rawGcalId = id.slice(5);
+      setData((prev) => {
+        const prevMap = prev.settings.googleCompletedMap || {};
+        const nextVal = forceTrue ? true : !prevMap[rawGcalId];
+        const nextMap = { ...prevMap };
+        if (nextVal) {
+          nextMap[rawGcalId] = true;
+        } else {
+          delete nextMap[rawGcalId];
+        }
+        return {
+          ...prev,
+          settings: {
+            ...prev.settings,
+            googleCompletedMap: nextMap,
+          },
+        };
+      });
+      pushRipplePercent(14, 42);
+      return;
+    }
+
     setData((prev) => {
       if (activePatternId) {
         return {
@@ -820,7 +1070,7 @@ export const App: React.FC = () => {
   };
 
   const handleSaveCurrentAsPattern = (name: string) => {
-    const cloned: ScheduleItem[] = currentItems.map((item) => ({
+    const cloned: ScheduleItem[] = localScheduleItems.map((item) => ({
       ...item,
       id: generateId(),
       completed: false,
@@ -1085,8 +1335,9 @@ export const App: React.FC = () => {
         defaultEnd: prefilledSlot.end,
       };
     }
-    if (currentItems.length > 0) {
-      const lastEnd = currentItems[currentItems.length - 1].endTime;
+    const timedItems = currentItems.filter((i) => !i.isAllDay);
+    if (timedItems.length > 0) {
+      const lastEnd = timedItems[timedItems.length - 1].endTime;
       if (timeToMinutes(lastEnd) <= 22 * 60 + 55) {
         return {
           defaultStart: lastEnd,
@@ -1103,7 +1354,7 @@ export const App: React.FC = () => {
   }, [prefilledSlot, currentItems, now]);
 
   const defaultCategoryId =
-    categoryFilterId !== 'all'
+    categoryFilterId !== 'all' && categoryFilterId !== '__gcal__'
       ? categoryFilterId
       : visibleCategories[0]?.id ?? '';
 
@@ -1326,6 +1577,7 @@ export const App: React.FC = () => {
                           const sMin = timeToMinutes(item.startTime);
                           const eMin = timeToMinutes(item.endTime);
                           const isActiveNow =
+                            !item.isAllDay &&
                             showLiveTimeline &&
                             !item.completed &&
                             eMin > sMin &&
@@ -1336,23 +1588,31 @@ export const App: React.FC = () => {
                               ? (nowMinutes - sMin) / (eMin - sMin)
                               : 0;
 
-                          // Free time gap detection (>= 30 mins between consecutive blocks)
-                          const prevItem =
-                            idx > 0 ? visibleItems[idx - 1] : null;
-                          const prevEndMin = prevItem
-                            ? timeToMinutes(prevItem.endTime)
+                          // Free time gap detection (>= 30 mins between consecutive timed blocks)
+                          let prevTimedItem: ScheduleItem | null = null;
+                          if (!item.isAllDay) {
+                            for (let p = idx - 1; p >= 0; p--) {
+                              if (!visibleItems[p].isAllDay) {
+                                prevTimedItem = visibleItems[p];
+                                break;
+                              }
+                            }
+                          }
+                          const prevEndMin = prevTimedItem
+                            ? timeToMinutes(prevTimedItem.endTime)
                             : -1;
                           const gapMinutes =
                             data.settings.showFreeSlots &&
                             categoryFilterId === 'all' &&
-                            prevItem &&
+                            !item.isAllDay &&
+                            prevTimedItem &&
                             sMin - prevEndMin >= 30
                               ? sMin - prevEndMin
                               : 0;
 
                           return (
                             <React.Fragment key={item.id}>
-                              {gapMinutes >= 30 && prevItem && (
+                              {gapMinutes >= 30 && prevTimedItem && (
                                 <motion.button
                                   type="button"
                                   layout="position"
@@ -1362,7 +1622,7 @@ export const App: React.FC = () => {
                                     e.stopPropagation();
                                     emitRipple(e.clientX, e.clientY);
                                     setPrefilledSlot({
-                                      start: prevItem.endTime,
+                                      start: prevTimedItem.endTime,
                                       end: item.startTime,
                                     });
                                     setAddSheetOpen(true);
@@ -1372,7 +1632,7 @@ export const App: React.FC = () => {
                                     <Plus size={12} />
                                   </span>
                                   <span className="num-font">
-                                    {prevItem.endTime} - {item.startTime}
+                                    {prevTimedItem.endTime} - {item.startTime}
                                   </span>
                                   <span className="free-slot-duration num-font">
                                     空き {formatDurationJP(gapMinutes)}
@@ -1629,14 +1889,31 @@ export const App: React.FC = () => {
                       <span className="strip-divider" />
                     </>
                   ) : (
-                    <motion.button
-                      type="button"
-                      whileTap={{ scale: 0.93 }}
-                      className={`cat-filter-pill ${categoryFilterId === 'all' ? 'is-active-pill' : ''}`}
-                      onClick={() => setCategoryFilterId('all')}
-                    >
-                      すべて
-                    </motion.button>
+                    <>
+                      <motion.button
+                        type="button"
+                        whileTap={{ scale: 0.93 }}
+                        className={`cat-filter-pill ${categoryFilterId === 'all' ? 'is-active-pill' : ''}`}
+                        onClick={() => setCategoryFilterId('all')}
+                      >
+                        すべて
+                      </motion.button>
+                      {isGCalActive && activePattern === null && (
+                        <motion.button
+                          type="button"
+                          whileTap={{ scale: 0.93 }}
+                          className={`cat-filter-pill ${categoryFilterId === '__gcal__' ? 'is-active-pill' : ''}`}
+                          onClick={() =>
+                            setCategoryFilterId((prev) =>
+                              prev === '__gcal__' ? 'all' : '__gcal__'
+                            )
+                          }
+                        >
+                          <Calendar size={12} />
+                          <span>Google</span>
+                        </motion.button>
+                      )}
+                    </>
                   )}
 
                   {visibleCategories.map((cat) => {
@@ -2164,6 +2441,9 @@ export const App: React.FC = () => {
           open={insightsSheetOpen}
           data={data}
           todayKey={todayKey}
+          gcalCache={gcalCache}
+          gcalSyncStatus={gcalSyncStatus}
+          gcalErrorText={gcalErrorText}
           onClose={() => setInsightsSheetOpen(false)}
           onSelectDateFromHeatmap={(dKey) => {
             setActivePatternId(null);
@@ -2172,6 +2452,17 @@ export const App: React.FC = () => {
             setViewMode('schedule');
           }}
           onUpdateSettings={handleUpdateSettings}
+          onConnectGoogleCalendar={handleConnectGoogleCalendar}
+          onRefreshGoogleCalendar={() => {
+            if (data.settings.googleCalendarUrl) {
+              void runGoogleCalendarSync(
+                data.settings.googleCalendarUrl,
+                data.settings.googleCalendarKey,
+                selectedDate
+              );
+            }
+          }}
+          onDisconnectGoogleCalendar={handleDisconnectGoogleCalendar}
           onImportData={(restored) => {
             setData(restored);
             emitRipple();

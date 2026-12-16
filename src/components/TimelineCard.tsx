@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Check, Pencil, Target, Timer, Trash2, X } from 'lucide-react';
+import { Calendar, Check, Pencil, Target, Timer, Trash2, X } from 'lucide-react';
 import {
   Category,
   ColorPalette,
@@ -73,7 +73,9 @@ export const TimelineCard: React.FC<TimelineCardProps> = ({
     linkedGoalDomainId: item.linkedGoalDomainId,
   });
 
-  const tagColor = resolveCategoryColor(category, palettes);
+  const isGCal = Boolean(item.isGoogleCalendar);
+  const gcalColor = item.googleCalendarColor || '#e2e8f0';
+  const tagColor = isGCal ? gcalColor : resolveCategoryColor(category, palettes);
   const linkedGoalColor = linkedGoalDomain
     ? resolveCategoryColor(linkedGoalDomain, palettes)
     : '#e2e8f0';
@@ -150,7 +152,8 @@ export const TimelineCard: React.FC<TimelineCardProps> = ({
         <div
           className="glass-card-accent-bar"
           style={{
-            background: category ? tagColor : 'rgba(255, 255, 255, 0.35)',
+            background:
+              isGCal || category ? tagColor : 'rgba(255, 255, 255, 0.35)',
             opacity: item.completed ? 0.32 : isActiveNow ? 0.98 : 0.82,
           }}
         />
@@ -205,11 +208,13 @@ export const TimelineCard: React.FC<TimelineCardProps> = ({
           <>
             <div className="card-top-meta">
               <span
-                className={`card-time-range num-font ${isActiveNow ? 'is-active-now' : ''}`}
+                className={`card-time-range ${item.isAllDay ? '' : 'num-font'} ${isActiveNow ? 'is-active-now' : ''}`}
               >
                 {isActiveNow && <span className="active-live-indicator" />}
                 <span>
-                  {item.startTime} - {item.endTime}
+                  {item.isAllDay
+                    ? '終日'
+                    : `${item.startTime} - ${item.endTime}`}
                 </span>
               </span>
 
@@ -233,23 +238,37 @@ export const TimelineCard: React.FC<TimelineCardProps> = ({
                   </motion.button>
                 )}
 
-                {category && (
+                {isGCal ? (
                   <span
-                    className="card-category-pill"
+                    className="card-category-pill gcal-source-pill"
                     style={{
-                      borderColor: `${tagColor}40`,
-                      background: `${tagColor}12`,
+                      borderColor: `${gcalColor}45`,
+                      background: `${gcalColor}14`,
                     }}
+                    title={item.googleCalendarName || 'Googleカレンダー'}
                   >
-                    <span
-                      className="cat-mini-dot"
-                      style={{
-                        background: tagColor,
-                        boxShadow: `0 0 6px ${tagColor}88`,
-                      }}
-                    />
-                    <span>{category.name}</span>
+                    <Calendar size={11} style={{ color: gcalColor, flexShrink: 0 }} />
+                    <span>{item.googleCalendarName || 'Google'}</span>
                   </span>
+                ) : (
+                  category && (
+                    <span
+                      className="card-category-pill"
+                      style={{
+                        borderColor: `${tagColor}40`,
+                        background: `${tagColor}12`,
+                      }}
+                    >
+                      <span
+                        className="cat-mini-dot"
+                        style={{
+                          background: tagColor,
+                          boxShadow: `0 0 6px ${tagColor}88`,
+                        }}
+                      />
+                      <span>{category.name}</span>
+                    </span>
+                  )
                 )}
               </div>
             </div>
@@ -274,7 +293,7 @@ export const TimelineCard: React.FC<TimelineCardProps> = ({
             )}
 
             <div className="card-actions-row">
-              {!item.completed && (
+              {!item.completed && !item.isAllDay && (
                 <motion.button
                   type="button"
                   whileTap={{ scale: 0.9 }}
@@ -320,30 +339,34 @@ export const TimelineCard: React.FC<TimelineCardProps> = ({
                 <Check size={15} />
               </motion.button>
 
-              <motion.button
-                type="button"
-                whileTap={{ scale: 0.9 }}
-                className="card-icon-action-btn"
-                aria-label="編集"
-                title="編集"
-                onClick={startEdit}
-              >
-                <Pencil size={14} />
-              </motion.button>
+              {!isGCal && (
+                <>
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.9 }}
+                    className="card-icon-action-btn"
+                    aria-label="編集"
+                    title="編集"
+                    onClick={startEdit}
+                  >
+                    <Pencil size={14} />
+                  </motion.button>
 
-              <motion.button
-                type="button"
-                whileTap={{ scale: 0.9 }}
-                className="card-icon-action-btn danger"
-                aria-label="削除"
-                title="削除"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onDelete();
-                }}
-              >
-                <Trash2 size={14} />
-              </motion.button>
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.9 }}
+                    className="card-icon-action-btn danger"
+                    aria-label="削除"
+                    title="削除"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onDelete();
+                    }}
+                  >
+                    <Trash2 size={14} />
+                  </motion.button>
+                </>
+              )}
             </div>
 
             {isActiveNow && (

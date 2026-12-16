@@ -2318,3 +2318,115 @@ textarea {
   height: 40px;
   font-size: 0.8rem;
 }
+
+
+/* Google Calendar Read-Only Integration Styles */
+@keyframes spinRefresh {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.spin-icon {
+  animation: spinRefresh 0.9s linear infinite;
+}
+
+.gcal-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.gcal-title-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.gcal-sync-time {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.gcal-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.gcal-cal-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.gcal-setup-body {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.gcal-ext-link {
+  text-decoration: none;
+}
+
+.gcal-guide-toggle {
+  align-self: flex-start;
+  background: none;
+  border: none;
+  padding: 2px 0;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.gcal-guide-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 0.76rem;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.gcal-url-input-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.gcal-url-input-row .glass-input {
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  font-size: 0.8rem;
+}
+
+.gcal-connect-btn {
+  flex: none;
+  height: 40px;
+  padding: 0 15px;
+  font-size: 0.84rem;
+}
+
+.gcal-error-msg {
+  font-size: 0.76rem;
+  line-height: 1.45;
+  color: #fda4af;
+}

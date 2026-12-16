@@ -17,9 +17,23 @@ const LEGACY_GOAL_KEYS = [
 
 export const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土'];
 
+function makeDefaultKey(): string {
+  const chars = 'abcdefghijkmnpqrstuvwxyz23456789';
+  let out = '';
+  for (let i = 0; i < 20; i++) {
+    out += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return out;
+}
+
 const DEFAULT_SETTINGS: AppSettings = {
   showFreeSlots: true,
   autoApplyWeekdayPatterns: false,
+  showGoogleCalendar: true,
+  googleCalendarUrl: '',
+  googleCalendarKey: '',
+  hiddenGoogleCalendarIds: [],
+  googleCompletedMap: {},
 };
 
 function mapLegacyPaletteId(pid?: string): string {
@@ -190,6 +204,9 @@ export function formatDurationJP(mins: number): string {
 
 export function sortScheduleItems(items: ScheduleItem[]): ScheduleItem[] {
   return [...items].sort((a, b) => {
+    const aAllDay = Boolean(a.isAllDay);
+    const bAllDay = Boolean(b.isAllDay);
+    if (aAllDay !== bAllDay) return aAllDay ? -1 : 1;
     const diffStart = timeToMinutes(a.startTime) - timeToMinutes(b.startTime);
     if (diffStart !== 0) return diffStart;
     return timeToMinutes(a.endTime) - timeToMinutes(b.endTime);
@@ -310,7 +327,10 @@ function createInitialData(): AppData {
     patterns,
     checklistItems,
     goalDomains: createInitialGoalDomains(todayKey),
-    settings: { ...DEFAULT_SETTINGS },
+    settings: {
+      ...DEFAULT_SETTINGS,
+      googleCalendarKey: makeDefaultKey(),
+    },
   };
 }
 
@@ -362,6 +382,31 @@ export function normalizeFullAppData(
       typeof parsed.settings?.autoApplyWeekdayPatterns === 'boolean'
         ? parsed.settings.autoApplyWeekdayPatterns
         : DEFAULT_SETTINGS.autoApplyWeekdayPatterns,
+    showGoogleCalendar:
+      typeof parsed.settings?.showGoogleCalendar === 'boolean'
+        ? parsed.settings.showGoogleCalendar
+        : DEFAULT_SETTINGS.showGoogleCalendar,
+    googleCalendarUrl:
+      typeof parsed.settings?.googleCalendarUrl === 'string'
+        ? parsed.settings.googleCalendarUrl
+        : '',
+    googleCalendarKey:
+      typeof parsed.settings?.googleCalendarKey === 'string' &&
+      parsed.settings.googleCalendarKey.length > 0
+        ? parsed.settings.googleCalendarKey
+        : makeDefaultKey(),
+    hiddenGoogleCalendarIds: Array.isArray(
+      parsed.settings?.hiddenGoogleCalendarIds
+    )
+      ? parsed.settings.hiddenGoogleCalendarIds.filter(
+          (x): x is string => typeof x === 'string'
+        )
+      : [],
+    googleCompletedMap:
+      parsed.settings?.googleCompletedMap &&
+      typeof parsed.settings.googleCompletedMap === 'object'
+        ? (parsed.settings.googleCompletedMap as Record<string, boolean>)
+        : {},
   };
 
   return {

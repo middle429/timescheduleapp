@@ -1,15 +1,20 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUpRight,
+  Calendar,
   CalendarPlus,
   Check,
   ClipboardPaste,
   Copy,
   Download,
+  ExternalLink,
+  Link2,
   Pause,
   Play,
+  RefreshCw,
   RotateCcw,
   Target,
+  Trash2,
   Upload,
   X,
 } from 'lucide-react';
@@ -28,6 +33,11 @@ import {
   shiftDateKey,
   timeToMinutes,
 } from '../storage';
+import {
+  GCalCacheData,
+  buildGasCalendarScript,
+  buildShareableGasUrl,
+} from '../googleCalendar';
 import { SheetShell } from './BottomSheets';
 import { CheckNodeButton } from './MotionEffects';
 
@@ -573,9 +583,15 @@ interface InsightsAndDataSheetProps {
   open: boolean;
   data: AppData;
   todayKey: string;
+  gcalCache: GCalCacheData | null;
+  gcalSyncStatus: 'idle' | 'loading' | 'ok' | 'error';
+  gcalErrorText: string;
   onClose: () => void;
   onSelectDateFromHeatmap: (dateKey: string) => void;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
+  onConnectGoogleCalendar: (rawUrl: string) => Promise<boolean>;
+  onRefreshGoogleCalendar: () => void;
+  onDisconnectGoogleCalendar: () => void;
   onImportData: (restored: AppData) => void;
 }
 
@@ -583,27 +599,45 @@ export const InsightsAndDataSheet: React.FC<InsightsAndDataSheetProps> = ({
   open,
   data,
   todayKey,
+  gcalCache,
+  gcalSyncStatus,
+  gcalErrorText,
   onClose,
   onSelectDateFromHeatmap,
   onUpdateSettings,
+  onConnectGoogleCalendar,
+  onRefreshGoogleCalendar,
+  onDisconnectGoogleCalendar,
   onImportData,
 }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [copied, setCopied] = useState(false);
+  const [scriptCopied, setScriptCopied] = useState(false);
+  const [shareUrlCopied, setShareUrlCopied] = useState(false);
+  const [showGCalSetup, setShowGCalSetup] = useState(false);
+  const [showGCalGuide, setShowGCalGuide] = useState(false);
+  const [gasUrlDraft, setGasUrlDraft] = useState('');
   const [showPasteBox, setShowPasteBox] = useState(false);
   const [pasteText, setPasteText] = useState('');
   const [restoreStatus, setRestoreStatus] = useState<'idle' | 'ok' | 'err'>(
     'idle'
   );
 
+  const isGCalConnected = Boolean(data.settings.googleCalendarUrl);
+
   useEffect(() => {
     if (open) {
       setCopied(false);
+      setScriptCopied(false);
+      setShareUrlCopied(false);
+      setShowGCalSetup(!data.settings.googleCalendarUrl);
+      setShowGCalGuide(false);
+      setGasUrlDraft(data.settings.googleCalendarUrl || '');
       setShowPasteBox(false);
       setPasteText('');
       setRestoreStatus('idle');
     }
-  }, [open]);
+  }, [open, data.settings.googleCalendarUrl]);
 
   // Compute 12 weeks (84 days) monochrome activity heatmap ending at end of current week
   const { weeksGrid, totalDoneSched, totalGoalLogs, streakDays } =
@@ -615,6 +649,16 @@ export const InsightsAndDataSheet: React.FC<InsightsAndDataSheetProps> = ({
         if (c > 0) {
           doneSched += c;
           activityByDate.set(dKey, (activityByDate.get(dKey) ?? 0) + c);
+        }
+      }
+      if (gcalCache?.eventsByDate) {
+        const doneMap = data.settings.googleCompletedMap || {};
+        for (const [dKey, evs] of Object.entries(gcalCache.eventsByDate)) {
+          const c = evs.filter((ev) => Boolean(doneMap[ev.id])).length;
+          if (c > 0) {
+            doneSched += c;
+            activityByDate.set(dKey, (activityByDate.get(dKey) ?? 0) + c);
+          }
         }
       }
       let goalLogs = 0;
@@ -667,7 +711,55 @@ export const InsightsAndDataSheet: React.FC<InsightsAndDataSheetProps> = ({
         totalGoalLogs: goalLogs,
         streakDays: streak,
       };
-    }, [data.schedulesByDate, data.goalDomains, todayKey]);
+    }, [
+      data.schedulesByDate,
+      data.goalDomains,
+      data.settings.googleCompletedMap,
+      gcalCache,
+      todayKey,
+    ]);
+
+  const handleCopyGasScript = async () => {
+    try {
+      const code = buildGasCalendarScript(data.settings.googleCalendarKey);
+      await navigator.clipboard.writeText(code);
+      setScriptCopied(true);
+      window.setTimeout(() => setScriptCopied(false), 2400);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleCopyShareableGasUrl = async () => {
+    try {
+      const shareUrl = buildShareableGasUrl(
+        data.settings.googleCalendarUrl,
+        data.settings.googleCalendarKey
+      );
+      if (!shareUrl) return;
+      await navigator.clipboard.writeText(shareUrl);
+      setShareUrlCopied(true);
+      window.setTimeout(() => setShareUrlCopied(false), 2200);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleToggleGCalSubCalendar = (calId: string) => {
+    const hidden = data.settings.hiddenGoogleCalendarIds || [];
+    const next = hidden.includes(calId)
+      ? hidden.filter((id) => id !== calId)
+      : [...hidden, calId];
+    onUpdateSettings({ hiddenGoogleCalendarIds: next });
+  };
+
+  const lastFetchedLabel = useMemo(() => {
+    if (!gcalCache?.fetchedAt) return '';
+    const d = new Date(gcalCache.fetchedAt);
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mm = String(d.getMinutes()).padStart(2, '0');
+    return `${hh}:${mm}`;
+  }, [gcalCache?.fetchedAt]);
 
   const handleDownloadJson = () => {
     const json = JSON.stringify(data, null, 2);
@@ -819,6 +911,194 @@ export const InsightsAndDataSheet: React.FC<InsightsAndDataSheetProps> = ({
             <span className="glass-switch-knob" />
           </button>
         </div>
+
+        {isGCalConnected && (
+          <div
+            className="toggle-setting-row"
+            onClick={() =>
+              onUpdateSettings({
+                showGoogleCalendar: !data.settings.showGoogleCalendar,
+              })
+            }
+          >
+            <span>Googleカレンダー表示</span>
+            <button
+              type="button"
+              className={`glass-switch-btn ${data.settings.showGoogleCalendar ? 'on' : ''}`}
+              aria-label="Googleカレンダー表示"
+            >
+              <span className="glass-switch-knob" />
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* 3. Read-Only Google Calendar Auto-Fetch Integration */}
+      <div className="inline-new-cat-box">
+        <div className="gcal-header-row">
+          <div className="gcal-title-inline">
+            <Calendar size={14} />
+            <span>Googleカレンダー</span>
+            {isGCalConnected && lastFetchedLabel && (
+              <span className="gcal-sync-time num-font">
+                {gcalSyncStatus === 'loading' ? '更新中...' : lastFetchedLabel}
+              </span>
+            )}
+          </div>
+
+          <div className="gcal-header-actions">
+            {isGCalConnected && (
+              <>
+                <button
+                  type="button"
+                  className="card-icon-action-btn"
+                  aria-label="今すぐ更新"
+                  title="今すぐ更新"
+                  disabled={gcalSyncStatus === 'loading'}
+                  onClick={onRefreshGoogleCalendar}
+                >
+                  <RefreshCw
+                    size={13}
+                    className={gcalSyncStatus === 'loading' ? 'spin-icon' : ''}
+                  />
+                </button>
+                <button
+                  type="button"
+                  className={`card-icon-action-btn ${shareUrlCopied ? 'is-done' : ''}`}
+                  aria-label="別端末用URLをコピー"
+                  title="別端末用URLをコピー"
+                  onClick={handleCopyShareableGasUrl}
+                >
+                  {shareUrlCopied ? <Check size={13} /> : <Link2 size={13} />}
+                </button>
+                <button
+                  type="button"
+                  className="card-icon-action-btn danger"
+                  aria-label="連携解除"
+                  title="連携解除"
+                  onClick={() => {
+                    onDisconnectGoogleCalendar();
+                    setGasUrlDraft('');
+                    setShowGCalSetup(true);
+                  }}
+                >
+                  <Trash2 size={13} />
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+
+        {isGCalConnected &&
+          gcalCache &&
+          gcalCache.calendars.length > 0 && (
+            <div className="gcal-cal-chips">
+              {gcalCache.calendars.map((cal) => {
+                const isHidden = (
+                  data.settings.hiddenGoogleCalendarIds || []
+                ).includes(cal.id);
+                return (
+                  <button
+                    key={cal.id}
+                    type="button"
+                    className={`cat-filter-pill ${!isHidden ? 'is-active-pill' : ''}`}
+                    style={{ opacity: isHidden ? 0.45 : 1 }}
+                    onClick={() => handleToggleGCalSubCalendar(cal.id)}
+                  >
+                    <span
+                      className="cat-dot"
+                      style={{
+                        background: cal.color || '#e2e8f0',
+                        boxShadow: `0 0 6px ${cal.color || '#e2e8f0'}80`,
+                      }}
+                    />
+                    <span>{cal.name}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+        {isGCalConnected && !showGCalSetup ? (
+          <button
+            type="button"
+            className="mini-action-btn"
+            style={{ alignSelf: 'flex-start' }}
+            onClick={() => setShowGCalSetup(true)}
+          >
+            URL変更・スクリプト再取得
+          </button>
+        ) : (
+          <div className="gcal-setup-body">
+            <div className="backup-actions-grid">
+              <button
+                type="button"
+                className={`mini-action-btn backup-btn ${scriptCopied ? 'is-done' : 'is-primary-subtle'}`}
+                onClick={handleCopyGasScript}
+              >
+                {scriptCopied ? <Check size={13} /> : <Copy size={13} />}
+                {scriptCopied ? 'コピー済' : '① スクリプトをコピー'}
+              </button>
+
+              <a
+                href="https://script.google.com/home/start"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mini-action-btn backup-btn gcal-ext-link"
+              >
+                <ExternalLink size={13} />
+                ② GASを開く
+              </a>
+            </div>
+
+            <button
+              type="button"
+              className="gcal-guide-toggle"
+              onClick={() => setShowGCalGuide((v) => !v)}
+            >
+              {showGCalGuide ? '手順を閉じる' : '設定手順を表示（初回5分・読み取り専用）'}
+            </button>
+
+            {showGCalGuide && (
+              <div className="gcal-guide-steps">
+                <div>1. GASで「新しいプロジェクト」を開き、①のコードに貼り替えて保存</div>
+                <div>2. 右上「デプロイ」＞「新しいデプロイ」＞種類「ウェブアプリ」</div>
+                <div>3. アクセスできるユーザーを「全員」にしてデプロイ（権限を承認）</div>
+                <div>4. 発行されたウェブアプリURL（.../exec）を下に貼り付け</div>
+              </div>
+            )}
+
+            <div className="gcal-url-input-row">
+              <input
+                type="url"
+                className="glass-input"
+                placeholder="https://script.google.com/macros/s/.../exec"
+                value={gasUrlDraft}
+                onChange={(e) => setGasUrlDraft(e.target.value)}
+              />
+              <button
+                type="button"
+                className="sheet-btn-save gcal-connect-btn"
+                disabled={
+                  !gasUrlDraft.trim() || gcalSyncStatus === 'loading'
+                }
+                onClick={async () => {
+                  const ok = await onConnectGoogleCalendar(gasUrlDraft);
+                  if (ok) {
+                    setShowGCalSetup(false);
+                  }
+                }}
+              >
+                <Check size={15} />
+                連携
+              </button>
+            </div>
+          </div>
+        )}
+
+        {gcalSyncStatus === 'error' && gcalErrorText && (
+          <div className="gcal-error-msg">{gcalErrorText}</div>
+        )}
       </div>
 
       {/* 3. One-Tap Backup & Restore */}

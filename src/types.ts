@@ -36,6 +36,31 @@ export interface ScheduleItem {
   completed: boolean;
   sourceChecklistId?: string;
   linkedGoalDomainId?: string;
+  // Read-only Google Calendar fields (runtime merged, never written back to Google)
+  isGoogleCalendar?: boolean;
+  isAllDay?: boolean;
+  googleCalendarId?: string;
+  googleCalendarName?: string;
+  googleCalendarColor?: string;
+}
+
+export interface GoogleCalendarMeta {
+  id: string;
+  name: string;
+  color: string;
+}
+
+export interface GoogleCalendarEvent {
+  id: string;
+  date: string; // "YYYY-MM-DD"
+  startTime: string; // "HH:mm"
+  endTime: string; // "HH:mm"
+  allDay: boolean;
+  title: string;
+  memo: string;
+  calendarId: string;
+  calendarName: string;
+  color: string;
 }
 
 export interface SchedulePattern {
@@ -85,6 +110,11 @@ export interface GoalDomain {
 export interface AppSettings {
   showFreeSlots: boolean;
   autoApplyWeekdayPatterns: boolean;
+  showGoogleCalendar: boolean;
+  googleCalendarUrl: string;
+  googleCalendarKey: string;
+  hiddenGoogleCalendarIds: string[];
+  googleCompletedMap: Record<string, boolean>;
 }
 
 export interface AppData {
