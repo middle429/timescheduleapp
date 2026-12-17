@@ -2430,3 +2430,41 @@ textarea {
   line-height: 1.45;
   color: #fda4af;
 }
+
+
+.gcal-paste-input {
+  font-size: 16px !important;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.gcal-paste-btn {
+  height: 40px;
+  padding: 0 11px;
+  border-radius: 14px;
+}
+
+.gcal-qr-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.gcal-qr-img {
+  width: 176px;
+  height: 176px;
+  border-radius: 14px;
+  display: block;
+}
+
+.gcal-qr-caption {
+  font-size: 0.76rem;
+  line-height: 1.45;
+  color: var(--text-secondary);
+  text-align: center;
+}

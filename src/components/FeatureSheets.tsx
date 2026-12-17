@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import QRCode from 'qrcode';
 import {
   ArrowUpRight,
   Calendar,
@@ -11,6 +12,7 @@ import {
   Link2,
   Pause,
   Play,
+  QrCode,
   RefreshCw,
   RotateCcw,
   Target,
@@ -36,8 +38,10 @@ import {
 import {
   GCalCacheData,
   buildGasCalendarScript,
+  buildMobileSyncHashUrl,
   buildShareableGasUrl,
   cleanAccessKeyInput,
+  copyTextSafe,
 } from '../googleCalendar';
 import { SheetShell } from './BottomSheets';
 import { CheckNodeButton } from './MotionEffects';
@@ -618,10 +622,13 @@ export const InsightsAndDataSheet: React.FC<InsightsAndDataSheetProps> = ({
   const [copied, setCopied] = useState(false);
   const [scriptCopied, setScriptCopied] = useState(false);
   const [shareUrlCopied, setShareUrlCopied] = useState(false);
+  const [showGCalQr, setShowGCalQr] = useState(false);
+  const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [showGCalSetup, setShowGCalSetup] = useState(false);
   const [showGCalGuide, setShowGCalGuide] = useState(false);
   const [gasUrlDraft, setGasUrlDraft] = useState('');
   const [gasKeyDraft, setGasKeyDraft] = useState('');
+  const [pasteHintError, setPasteHintError] = useState(false);
   const [showPasteBox, setShowPasteBox] = useState(false);
   const [pasteText, setPasteText] = useState('');
   const [restoreStatus, setRestoreStatus] = useState<'idle' | 'ok' | 'err'>(
@@ -635,6 +642,8 @@ export const InsightsAndDataSheet: React.FC<InsightsAndDataSheetProps> = ({
       setCopied(false);
       setScriptCopied(false);
       setShareUrlCopied(false);
+      setShowGCalQr(false);
+      setPasteHintError(false);
       setShowGCalSetup(!data.settings.googleCalendarUrl);
       setShowGCalGuide(false);
       setGasUrlDraft(data.settings.googleCalendarUrl || '');
@@ -643,7 +652,41 @@ export const InsightsAndDataSheet: React.FC<InsightsAndDataSheetProps> = ({
       setPasteText('');
       setRestoreStatus('idle');
     }
-  }, [open, data.settings.googleCalendarUrl]);
+  }, [open, data.settings.googleCalendarUrl, data.settings.googleCalendarKey]);
+
+  useEffect(() => {
+    if (!open || !showGCalQr || !data.settings.googleCalendarUrl) {
+      return;
+    }
+    const syncLink = buildMobileSyncHashUrl(
+      data.settings.googleCalendarUrl,
+      data.settings.googleCalendarKey
+    );
+    if (!syncLink) return;
+    let cancelled = false;
+    QRCode.toDataURL(syncLink, {
+      width: 224,
+      margin: 2,
+      color: {
+        dark: '#07080b',
+        light: '#f8fafc',
+      },
+    })
+      .then((url) => {
+        if (!cancelled) setQrDataUrl(url);
+      })
+      .catch(() => {
+        // ignore
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    open,
+    showGCalQr,
+    data.settings.googleCalendarUrl,
+    data.settings.googleCalendarKey,
+  ]);
 
   // Compute 12 weeks (84 days) monochrome activity heatmap ending at end of current week
   const { weeksGrid, totalDoneSched, totalGoalLogs, streakDays } =
@@ -726,33 +769,70 @@ export const InsightsAndDataSheet: React.FC<InsightsAndDataSheetProps> = ({
     ]);
 
   const handleCopyGasScript = async () => {
-    try {
-      const activeKey =
-        cleanAccessKeyInput(gasKeyDraft) || data.settings.googleCalendarKey;
-      if (activeKey !== data.settings.googleCalendarKey) {
-        onUpdateSettings({ googleCalendarKey: activeKey });
-      }
-      const code = buildGasCalendarScript(activeKey);
-      await navigator.clipboard.writeText(code);
+    const activeKey =
+      cleanAccessKeyInput(gasKeyDraft) || data.settings.googleCalendarKey;
+    if (activeKey !== data.settings.googleCalendarKey) {
+      onUpdateSettings({ googleCalendarKey: activeKey });
+    }
+    const code = buildGasCalendarScript(activeKey);
+    const ok = await copyTextSafe(code);
+    if (ok) {
       setScriptCopied(true);
       window.setTimeout(() => setScriptCopied(false), 2400);
-    } catch {
-      // ignore
     }
   };
 
   const handleCopyShareableGasUrl = async () => {
-    try {
-      const shareUrl = buildShareableGasUrl(
-        data.settings.googleCalendarUrl,
-        data.settings.googleCalendarKey
-      );
-      if (!shareUrl) return;
-      await navigator.clipboard.writeText(shareUrl);
+    const shareUrl = buildShareableGasUrl(
+      data.settings.googleCalendarUrl,
+      data.settings.googleCalendarKey
+    );
+    if (!shareUrl) return;
+    const ok = await copyTextSafe(shareUrl);
+    if (ok) {
       setShareUrlCopied(true);
       window.setTimeout(() => setShareUrlCopied(false), 2200);
+    }
+  };
+
+  const applyPastedGCalText = (raw: string) => {
+    const trimmed = raw.trim();
+    if (!trimmed) return;
+    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+      try {
+        const u = new URL(trimmed);
+        const gcalParam = u.hash.includes('gcal=')
+          ? new URLSearchParams(u.hash.replace(/^#/, '')).get('gcal')
+          : null;
+        const target = gcalParam || trimmed;
+        const tu = new URL(target);
+        const k = tu.searchParams.get('key');
+        if (k) setGasKeyDraft(cleanAccessKeyInput(k));
+        tu.search = '';
+        tu.hash = '';
+        setGasUrlDraft(tu.toString());
+        return;
+      } catch {
+        setGasUrlDraft(trimmed);
+        return;
+      }
+    }
+    setGasKeyDraft(cleanAccessKeyInput(trimmed));
+  };
+
+  const handleOneTapPasteGCal = async () => {
+    setPasteHintError(false);
+    try {
+      if (navigator.clipboard && navigator.clipboard.readText) {
+        const clip = await navigator.clipboard.readText();
+        if (clip && clip.trim()) {
+          applyPastedGCalText(clip);
+          return;
+        }
+      }
+      setPasteHintError(true);
     } catch {
-      // ignore
+      setPasteHintError(true);
     }
   };
 
@@ -786,12 +866,10 @@ export const InsightsAndDataSheet: React.FC<InsightsAndDataSheetProps> = ({
   };
 
   const handleCopyJson = async () => {
-    try {
-      await navigator.clipboard.writeText(JSON.stringify(data));
+    const ok = await copyTextSafe(JSON.stringify(data));
+    if (ok) {
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);
-    } catch {
-      // ignore
     }
   };
 
@@ -975,6 +1053,15 @@ export const InsightsAndDataSheet: React.FC<InsightsAndDataSheetProps> = ({
                 </button>
                 <button
                   type="button"
+                  className={`card-icon-action-btn ${showGCalQr ? 'is-done' : ''}`}
+                  aria-label="スマホへQR連携"
+                  title="スマホへQR連携"
+                  onClick={() => setShowGCalQr((v) => !v)}
+                >
+                  <QrCode size={13} />
+                </button>
+                <button
+                  type="button"
                   className={`card-icon-action-btn ${shareUrlCopied ? 'is-done' : ''}`}
                   aria-label="別端末用URLをコピー"
                   title="別端末用URLをコピー"
@@ -1030,15 +1117,47 @@ export const InsightsAndDataSheet: React.FC<InsightsAndDataSheetProps> = ({
             </div>
           )}
 
+        {isGCalConnected && showGCalQr && (
+          <div className="gcal-qr-panel">
+            {qrDataUrl && (
+              <img
+                src={qrDataUrl}
+                alt="スマホ連携QRコード"
+                className="gcal-qr-img"
+              />
+            )}
+            <div className="gcal-qr-caption">
+              スマホのカメラで読み取るとコピペ不要で自動連携されます
+            </div>
+            <button
+              type="button"
+              className={`mini-action-btn ${shareUrlCopied ? 'is-done' : ''}`}
+              onClick={handleCopyShareableGasUrl}
+            >
+              {shareUrlCopied ? <Check size={13} /> : <Copy size={13} />}
+              {shareUrlCopied ? 'コピー済' : 'キー付きURLをコピー'}
+            </button>
+          </div>
+        )}
+
         {isGCalConnected && !showGCalSetup ? (
-          <button
-            type="button"
-            className="mini-action-btn"
-            style={{ alignSelf: 'flex-start' }}
-            onClick={() => setShowGCalSetup(true)}
-          >
-            URL変更・スクリプト再取得
-          </button>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7 }}>
+            <button
+              type="button"
+              className={`mini-action-btn ${showGCalQr ? 'is-done' : 'is-primary-subtle'}`}
+              onClick={() => setShowGCalQr((v) => !v)}
+            >
+              <QrCode size={13} />
+              スマホへQR連携
+            </button>
+            <button
+              type="button"
+              className="mini-action-btn"
+              onClick={() => setShowGCalSetup(true)}
+            >
+              URL変更・スクリプト再取得
+            </button>
+          </div>
         ) : (
           <div className="gcal-setup-body">
             <div className="backup-actions-grid">
@@ -1082,7 +1201,11 @@ export const InsightsAndDataSheet: React.FC<InsightsAndDataSheetProps> = ({
             <div className="gcal-url-input-row">
               <input
                 type="text"
-                className="glass-input"
+                autoComplete="off"
+                autoCorrect="off"
+                autoCapitalize="off"
+                spellCheck={false}
+                className="glass-input gcal-paste-input"
                 placeholder="キー（GAS 2行目の ACCESS_KEY）"
                 value={gasKeyDraft}
                 onChange={(e) =>
@@ -1093,22 +1216,25 @@ export const InsightsAndDataSheet: React.FC<InsightsAndDataSheetProps> = ({
 
             <div className="gcal-url-input-row">
               <input
-                type="url"
-                className="glass-input"
+                type="text"
+                autoComplete="off"
+                autoCorrect="off"
+                autoCapitalize="off"
+                spellCheck={false}
+                className="glass-input gcal-paste-input"
                 placeholder="https://script.google.com/macros/s/.../exec"
                 value={gasUrlDraft}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  setGasUrlDraft(val);
-                  try {
-                    const u = new URL(val.trim());
-                    const k = u.searchParams.get('key');
-                    if (k) setGasKeyDraft(cleanAccessKeyInput(k));
-                  } catch {
-                    // ignore partial URL while typing
-                  }
-                }}
+                onChange={(e) => applyPastedGCalText(e.target.value)}
               />
+              <button
+                type="button"
+                className="mini-action-btn gcal-paste-btn"
+                onClick={handleOneTapPasteGCal}
+                title="クリップボードから貼り付け"
+              >
+                <ClipboardPaste size={14} />
+                貼付
+              </button>
               <button
                 type="button"
                 className="sheet-btn-save gcal-connect-btn"
@@ -1129,6 +1255,12 @@ export const InsightsAndDataSheet: React.FC<InsightsAndDataSheetProps> = ({
                 連携
               </button>
             </div>
+
+            {pasteHintError && (
+              <div className="gcal-guide-steps">
+                入力欄を長押しして「ペースト」を選ぶか、PC側の「スマホへQR連携」をカメラで読み取ってください
+              </div>
+            )}
           </div>
         )}
 

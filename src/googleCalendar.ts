@@ -95,6 +95,51 @@ export function parseGasEndpointInput(
   }
 }
 
+export async function copyTextSafe(text: string): Promise<boolean> {
+  if (!text) return false;
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Fallback to textarea execCommand below
+  }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.top = '-9999px';
+    ta.style.left = '-9999px';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    ta.setSelectionRange(0, text.length);
+    const ok = document.execCommand('copy');
+    document.body.removeChild(ta);
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
+export function buildMobileSyncHashUrl(baseUrl: string, key: string): string {
+  const share = buildShareableGasUrl(baseUrl, key);
+  if (!share) return '';
+  const originPath = `${window.location.origin}${window.location.pathname}`;
+  return `${originPath}#gcal=${encodeURIComponent(share)}`;
+}
+
+export function extractGCalFromLocationHash(hash: string): string | null {
+  if (!hash || !hash.includes('gcal=')) return null;
+  const cleaned = hash.startsWith('#') ? hash.slice(1) : hash;
+  const params = new URLSearchParams(cleaned);
+  const raw = params.get('gcal');
+  return raw ? raw.trim() : null;
+}
+
 export function buildShareableGasUrl(baseUrl: string, key: string): string {
   if (!baseUrl) return '';
   try {

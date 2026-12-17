@@ -41,6 +41,7 @@ import {
 import {
   GCalCacheData,
   clearGCalCache,
+  extractGCalFromLocationHash,
   fetchGoogleCalendarRange,
   loadGCalCache,
   parseGasEndpointInput,
@@ -289,6 +290,42 @@ export const App: React.FC = () => {
     data.settings.showGoogleCalendar,
     selectedDate,
     runGoogleCalendarSync,
+  ]);
+
+  // Auto-connect on smartphone when opened via QR code (#gcal=...)
+  useEffect(() => {
+    const consumeHash = () => {
+      const sharedUrl = extractGCalFromLocationHash(window.location.hash);
+      if (!sharedUrl) return;
+      window.history.replaceState(
+        null,
+        '',
+        window.location.pathname + window.location.search
+      );
+      const parsed = parseGasEndpointInput(
+        sharedUrl,
+        data.settings.googleCalendarKey
+      );
+      if (!parsed) return;
+      setData((prev) => ({
+        ...prev,
+        settings: {
+          ...prev.settings,
+          googleCalendarUrl: parsed.url,
+          googleCalendarKey: parsed.key,
+          showGoogleCalendar: true,
+        },
+      }));
+      void runGoogleCalendarSync(parsed.url, parsed.key, selectedDate);
+    };
+
+    consumeHash();
+    window.addEventListener('hashchange', consumeHash);
+    return () => window.removeEventListener('hashchange', consumeHash);
+  }, [
+    data.settings.googleCalendarKey,
+    runGoogleCalendarSync,
+    selectedDate,
   ]);
 
   // Persist to localStorage automatically
