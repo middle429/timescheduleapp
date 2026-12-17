@@ -443,7 +443,11 @@ export function loadAppData(): AppData {
       return initial;
     }
     const parsed = JSON.parse(raw) as Partial<AppData>;
-    return normalizeFullAppData(parsed, true);
+    const normalized = normalizeFullAppData(parsed, true);
+    if (!parsed.settings?.googleCalendarKey) {
+      saveAppData(normalized);
+    }
+    return normalized;
   } catch {
     return createInitialData();
   }

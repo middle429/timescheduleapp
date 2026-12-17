@@ -37,6 +37,7 @@ import {
   GCalCacheData,
   buildGasCalendarScript,
   buildShareableGasUrl,
+  cleanAccessKeyInput,
 } from '../googleCalendar';
 import { SheetShell } from './BottomSheets';
 import { CheckNodeButton } from './MotionEffects';
@@ -589,7 +590,10 @@ interface InsightsAndDataSheetProps {
   onClose: () => void;
   onSelectDateFromHeatmap: (dateKey: string) => void;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
-  onConnectGoogleCalendar: (rawUrl: string) => Promise<boolean>;
+  onConnectGoogleCalendar: (
+    rawUrl: string,
+    overrideKey?: string
+  ) => Promise<boolean>;
   onRefreshGoogleCalendar: () => void;
   onDisconnectGoogleCalendar: () => void;
   onImportData: (restored: AppData) => void;
@@ -617,6 +621,7 @@ export const InsightsAndDataSheet: React.FC<InsightsAndDataSheetProps> = ({
   const [showGCalSetup, setShowGCalSetup] = useState(false);
   const [showGCalGuide, setShowGCalGuide] = useState(false);
   const [gasUrlDraft, setGasUrlDraft] = useState('');
+  const [gasKeyDraft, setGasKeyDraft] = useState('');
   const [showPasteBox, setShowPasteBox] = useState(false);
   const [pasteText, setPasteText] = useState('');
   const [restoreStatus, setRestoreStatus] = useState<'idle' | 'ok' | 'err'>(
@@ -633,6 +638,7 @@ export const InsightsAndDataSheet: React.FC<InsightsAndDataSheetProps> = ({
       setShowGCalSetup(!data.settings.googleCalendarUrl);
       setShowGCalGuide(false);
       setGasUrlDraft(data.settings.googleCalendarUrl || '');
+      setGasKeyDraft(data.settings.googleCalendarKey || '');
       setShowPasteBox(false);
       setPasteText('');
       setRestoreStatus('idle');
@@ -721,7 +727,12 @@ export const InsightsAndDataSheet: React.FC<InsightsAndDataSheetProps> = ({
 
   const handleCopyGasScript = async () => {
     try {
-      const code = buildGasCalendarScript(data.settings.googleCalendarKey);
+      const activeKey =
+        cleanAccessKeyInput(gasKeyDraft) || data.settings.googleCalendarKey;
+      if (activeKey !== data.settings.googleCalendarKey) {
+        onUpdateSettings({ googleCalendarKey: activeKey });
+      }
+      const code = buildGasCalendarScript(activeKey);
       await navigator.clipboard.writeText(code);
       setScriptCopied(true);
       window.setTimeout(() => setScriptCopied(false), 2400);
@@ -1070,11 +1081,33 @@ export const InsightsAndDataSheet: React.FC<InsightsAndDataSheetProps> = ({
 
             <div className="gcal-url-input-row">
               <input
+                type="text"
+                className="glass-input"
+                placeholder="キー（GAS 2行目の ACCESS_KEY）"
+                value={gasKeyDraft}
+                onChange={(e) =>
+                  setGasKeyDraft(cleanAccessKeyInput(e.target.value))
+                }
+              />
+            </div>
+
+            <div className="gcal-url-input-row">
+              <input
                 type="url"
                 className="glass-input"
                 placeholder="https://script.google.com/macros/s/.../exec"
                 value={gasUrlDraft}
-                onChange={(e) => setGasUrlDraft(e.target.value)}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setGasUrlDraft(val);
+                  try {
+                    const u = new URL(val.trim());
+                    const k = u.searchParams.get('key');
+                    if (k) setGasKeyDraft(cleanAccessKeyInput(k));
+                  } catch {
+                    // ignore partial URL while typing
+                  }
+                }}
               />
               <button
                 type="button"
@@ -1083,7 +1116,10 @@ export const InsightsAndDataSheet: React.FC<InsightsAndDataSheetProps> = ({
                   !gasUrlDraft.trim() || gcalSyncStatus === 'loading'
                 }
                 onClick={async () => {
-                  const ok = await onConnectGoogleCalendar(gasUrlDraft);
+                  const ok = await onConnectGoogleCalendar(
+                    gasUrlDraft,
+                    gasKeyDraft
+                  );
                   if (ok) {
                     setShowGCalSetup(false);
                   }

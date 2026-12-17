@@ -228,7 +228,7 @@ export const App: React.FC = () => {
           );
         } else if (msg === 'INVALID_KEY') {
           setGcalErrorText(
-            'キーが一致しません。①のスクリプトを再コピーして再デプロイしてください'
+            'キーが一致しません。GASコード2行目の ACCESS_KEY の文字列を上のキー欄に貼り付けてください'
           );
         } else {
           setGcalErrorText(
@@ -598,11 +598,14 @@ export const App: React.FC = () => {
   }, [showLiveTimeline, visibleItems, nowMinutes]);
 
   const handleConnectGoogleCalendar = async (
-    rawInput: string
+    rawInput: string,
+    overrideKey?: string
   ): Promise<boolean> => {
     const parsed = parseGasEndpointInput(
       rawInput,
-      data.settings.googleCalendarKey
+      overrideKey && overrideKey.trim().length > 0
+        ? overrideKey
+        : data.settings.googleCalendarKey
     );
     if (!parsed) {
       setGcalSyncStatus('error');

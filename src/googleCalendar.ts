@@ -61,6 +61,13 @@ export function clearGCalCache(): void {
   }
 }
 
+export function cleanAccessKeyInput(rawKey: string): string {
+  return rawKey
+    .replace(/const\s+ACCESS_KEY\s*=/i, '')
+    .replace(/["';\s]/g, '')
+    .trim();
+}
+
 export function parseGasEndpointInput(
   rawInput: string,
   fallbackKey: string
@@ -75,7 +82,8 @@ export function parseGasEndpointInput(
     ) {
       return null;
     }
-    const extractedKey = u.searchParams.get('key') || fallbackKey;
+    const extractedKey =
+      u.searchParams.get('key') || cleanAccessKeyInput(fallbackKey);
     u.search = '';
     u.hash = '';
     return {
