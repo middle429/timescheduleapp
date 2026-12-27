@@ -137,6 +137,7 @@ interface LogGoalSessionSheetProps {
   open: boolean;
   subCategories: string[];
   initialSubCategory?: string;
+  defaultDate?: string;
   onAddSubCategory: (cat: string) => void;
   onOpenSubCategoryManager: () => void;
   onClose: () => void;
@@ -151,12 +152,13 @@ export const LogGoalSessionSheet: React.FC<LogGoalSessionSheetProps> = ({
   open,
   subCategories,
   initialSubCategory = '',
+  defaultDate,
   onAddSubCategory,
   onOpenSubCategoryManager,
   onClose,
   onSaveSession,
 }) => {
-  const [date, setDate] = useState(() => formatDateKey(new Date()));
+  const [date, setDate] = useState(() => defaultDate || formatDateKey(new Date()));
   const [note, setNote] = useState('');
   const [items, setItems] = useState<DraftReflectionEntry[]>([]);
   const [addingCatForId, setAddingCatForId] = useState<string | null>(null);
@@ -164,7 +166,7 @@ export const LogGoalSessionSheet: React.FC<LogGoalSessionSheetProps> = ({
 
   useEffect(() => {
     if (open) {
-      setDate(formatDateKey(new Date()));
+      setDate(defaultDate || formatDateKey(new Date()));
       setNote('');
       setItems([
         {
@@ -176,7 +178,7 @@ export const LogGoalSessionSheet: React.FC<LogGoalSessionSheetProps> = ({
       setAddingCatForId(null);
       setNewCatName('');
     }
-  }, [open, initialSubCategory]);
+  }, [open, initialSubCategory, defaultDate]);
 
   const addReflectionField = () => {
     setItems((prev) => [

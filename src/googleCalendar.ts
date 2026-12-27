@@ -140,6 +140,44 @@ export function extractGCalFromLocationHash(hash: string): string | null {
   return raw ? raw.trim() : null;
 }
 
+export async function decodeQrFromImageFile(file: File): Promise<string | null> {
+  const { default: jsQR } = await import('jsqr');
+  return new Promise((resolve) => {
+    const objectUrl = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const maxDim = 1100;
+        const scale = Math.min(1, maxDim / Math.max(img.width, img.height, 1));
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          URL.revokeObjectURL(objectUrl);
+          resolve(null);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, w, h);
+        const imgData = ctx.getImageData(0, 0, w, h);
+        const code = jsQR(imgData.data, w, h);
+        URL.revokeObjectURL(objectUrl);
+        resolve(code?.data ? code.data.trim() : null);
+      } catch {
+        URL.revokeObjectURL(objectUrl);
+        resolve(null);
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      resolve(null);
+    };
+    img.src = objectUrl;
+  });
+}
+
 export function buildShareableGasUrl(baseUrl: string, key: string): string {
   if (!baseUrl) return '';
   try {

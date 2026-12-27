@@ -23,7 +23,12 @@ import {
   SchedulePattern,
   resolveCategoryColor,
 } from '../types';
-import { formatDisplayDate, shiftDateKey, WEEKDAYS } from '../storage';
+import {
+  formatDisplayDate,
+  normalizeTimeRange,
+  shiftDateKey,
+  WEEKDAYS,
+} from '../storage';
 import { ScheduleDraft, ScheduleEditorFields } from './ScheduleEditorFields';
 import { TagColorPicker } from './TagColorPicker';
 
@@ -131,8 +136,11 @@ export const AddScheduleSheet: React.FC<AddScheduleSheetProps> = ({
 
   const handleConfirm = () => {
     if (!draft.title.trim()) return;
+    const norm = normalizeTimeRange(draft.startTime, draft.endTime);
     onSave({
       ...draft,
+      startTime: norm.startTime,
+      endTime: norm.endTime,
       title: draft.title.trim(),
     });
     onClose();

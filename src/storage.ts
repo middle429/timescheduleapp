@@ -29,6 +29,7 @@ function makeDefaultKey(): string {
 const DEFAULT_SETTINGS: AppSettings = {
   showFreeSlots: true,
   autoApplyWeekdayPatterns: false,
+  compactCards: true,
   showGoogleCalendar: true,
   googleCalendarUrl: '',
   googleCalendarKey: '',
@@ -192,6 +193,27 @@ export function minutesToHHMM(mins: number): string {
   const h = String(Math.floor(clamped / 60)).padStart(2, '0');
   const m = String(clamped % 60).padStart(2, '0');
   return `${h}:${m}`;
+}
+
+export function normalizeTimeRange(
+  startTime: string,
+  endTime: string,
+  fallbackDurationMins = 60
+): { startTime: string; endTime: string } {
+  const s = startTime || '09:00';
+  const sMin = timeToMinutes(s);
+  const rawEndMin = endTime ? timeToMinutes(endTime) : sMin + fallbackDurationMins;
+  if (rawEndMin > sMin) {
+    return { startTime: s, endTime: minutesToHHMM(rawEndMin) };
+  }
+  const fixedEndMin = Math.min(
+    23 * 60 + 59,
+    Math.max(sMin + 1, sMin + fallbackDurationMins)
+  );
+  return {
+    startTime: s,
+    endTime: minutesToHHMM(fixedEndMin),
+  };
 }
 
 export function formatDurationJP(mins: number): string {
@@ -382,6 +404,10 @@ export function normalizeFullAppData(
       typeof parsed.settings?.autoApplyWeekdayPatterns === 'boolean'
         ? parsed.settings.autoApplyWeekdayPatterns
         : DEFAULT_SETTINGS.autoApplyWeekdayPatterns,
+    compactCards:
+      typeof parsed.settings?.compactCards === 'boolean'
+        ? parsed.settings.compactCards
+        : DEFAULT_SETTINGS.compactCards,
     showGoogleCalendar:
       typeof parsed.settings?.showGoogleCalendar === 'boolean'
         ? parsed.settings.showGoogleCalendar

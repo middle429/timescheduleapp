@@ -2,8 +2,10 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { LayoutGroup, motion } from 'framer-motion';
 import {
   ArrowLeft,
+  ArrowUpRight,
   Calendar,
   CalendarClock,
+  Check,
   ChevronLeft,
   ChevronRight,
   Layers,
@@ -14,6 +16,7 @@ import {
   Tag,
   Target,
   Trash2,
+  X,
 } from 'lucide-react';
 import {
   AppData,
@@ -33,6 +36,8 @@ import {
   formatDurationJP,
   generateId,
   loadAppData,
+  minutesToHHMM,
+  normalizeTimeRange,
   saveAppData,
   shiftDateKey,
   sortScheduleItems,
@@ -105,8 +110,53 @@ export const App: React.FC = () => {
   const [dateDirection, setDateDirection] = useState<number>(1);
 
   const mainScrollRef = useRef<HTMLElement | null>(null);
+  const nowIndicatorRef = useRef<HTMLDivElement | null>(null);
   const phoneRef = useRef<HTMLDivElement | null>(null);
   const [ripples, setRipples] = useState<AmbientRipple[]>([]);
+
+  // Undo & Post-Completion Goal Reflection Prompt Toast Banner
+  const [toastBanner, setToastBanner] = useState<
+    | { id: number; kind: 'undo'; label: string; snapshot: AppData }
+    | {
+        id: number;
+        kind: 'goal-prompt';
+        domainId: string;
+        domainName: string;
+        dateKey: string;
+      }
+    | null
+  >(null);
+  const toastTimerRef = useRef<number | null>(null);
+  const [prefilledGoalLogDate, setPrefilledGoalLogDate] = useState<
+    string | undefined
+  >(undefined);
+
+  const showUndoToast = useCallback((label: string, snapshot: AppData) => {
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    const id = Date.now();
+    setToastBanner({ id, kind: 'undo', label, snapshot });
+    toastTimerRef.current = window.setTimeout(() => {
+      setToastBanner((cur) => (cur?.id === id ? null : cur));
+    }, 5200);
+  }, []);
+
+  const showGoalPromptToast = useCallback(
+    (domainId: string, domainName: string, dateKey: string) => {
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+      const id = Date.now();
+      setToastBanner({
+        id,
+        kind: 'goal-prompt',
+        domainId,
+        domainName,
+        dateKey,
+      });
+      toastTimerRef.current = window.setTimeout(() => {
+        setToastBanner((cur) => (cur?.id === id ? null : cur));
+      }, 5800);
+    },
+    []
+  );
 
   const removeRipple = useCallback((id: number) => {
     setRipples((prev) => prev.filter((r) => r.id !== id));
@@ -156,9 +206,10 @@ export const App: React.FC = () => {
   >(null);
   const [selectedGoalSubCat, setSelectedGoalSubCat] = useState<string>('ALL');
 
-  // Scroll back to top smoothly when switching main tabs or entering/leaving a goal domain
+  // Scroll back to top on checklist/goals; on today's schedule, auto-scroll to NOW if below fold
+  const autoScrolledKeyRef = useRef<string>('');
   useEffect(() => {
-    if (mainScrollRef.current) {
+    if (viewMode !== 'schedule' && mainScrollRef.current) {
       mainScrollRef.current.scrollTop = 0;
     }
   }, [viewMode, selectedGoalDomainId]);
@@ -607,6 +658,32 @@ export const App: React.FC = () => {
   const showLiveTimeline =
     viewMode === 'schedule' && activePattern === null && selectedDate === todayKey;
 
+  useEffect(() => {
+    if (!showLiveTimeline) {
+      autoScrolledKeyRef.current = '';
+      return;
+    }
+    const visitKey = `${viewMode}:${selectedDate}`;
+    if (autoScrolledKeyRef.current === visitKey) return;
+    autoScrolledKeyRef.current = visitKey;
+
+    const timer = window.setTimeout(() => {
+      const container = mainScrollRef.current;
+      const nowEl = nowIndicatorRef.current;
+      if (!container || !nowEl) return;
+      const cRect = container.getBoundingClientRect();
+      const nRect = nowEl.getBoundingClientRect();
+      const offsetInContainer = nRect.top - cRect.top + container.scrollTop;
+      if (offsetInContainer > container.clientHeight * 0.48) {
+        container.scrollTo({
+          top: Math.max(0, offsetInContainer - container.clientHeight * 0.26),
+          behavior: 'smooth',
+        });
+      }
+    }, 90);
+    return () => window.clearTimeout(timer);
+  }, [showLiveTimeline, viewMode, selectedDate]);
+
   const ongoingItem = useMemo(() => {
     if (!showLiveTimeline) return null;
     return (
@@ -742,6 +819,17 @@ export const App: React.FC = () => {
   };
 
   const handleToggleComplete = (id: string, forceTrue = false) => {
+    const targetVisualItem = currentItems.find((it) => it.id === id);
+    const wasCompleted = Boolean(targetVisualItem?.completed);
+    const willBeCompleted = forceTrue ? true : !wasCompleted;
+    const promptDomain =
+      !wasCompleted &&
+      willBeCompleted &&
+      activePatternId === null &&
+      targetVisualItem?.linkedGoalDomainId
+        ? goalDomainMap.get(targetVisualItem.linkedGoalDomainId)
+        : undefined;
+
     if (id.startsWith('gcal:')) {
       const rawGcalId = id.slice(5);
       setData((prev) => {
@@ -762,6 +850,9 @@ export const App: React.FC = () => {
         };
       });
       pushRipplePercent(14, 42);
+      if (promptDomain) {
+        showGoalPromptToast(promptDomain.id, promptDomain.name, selectedDate);
+      }
       return;
     }
 
@@ -811,6 +902,9 @@ export const App: React.FC = () => {
       };
     });
     pushRipplePercent(14, 42);
+    if (promptDomain) {
+      showGoalPromptToast(promptDomain.id, promptDomain.name, selectedDate);
+    }
   };
 
   const handleUpdateItem = (updated: ScheduleItem) => {
@@ -819,9 +913,61 @@ export const App: React.FC = () => {
     );
   };
 
+  const handleShiftScheduleMinutes = (id: string, deltaMins: number) => {
+    updateCurrentItems((items) =>
+      items.map((it) => {
+        if (it.id !== id) return it;
+        const sMin = timeToMinutes(it.startTime);
+        const eMin = timeToMinutes(it.endTime);
+        const dur = Math.max(15, eMin - sMin);
+        const nextS = Math.min(23 * 60 + 44, Math.max(0, sMin + deltaMins));
+        const nextE = Math.min(23 * 60 + 59, nextS + dur);
+        const norm = normalizeTimeRange(
+          minutesToHHMM(nextS),
+          minutesToHHMM(nextE),
+          dur
+        );
+        return {
+          ...it,
+          startTime: norm.startTime,
+          endTime: norm.endTime,
+        };
+      })
+    );
+    pushRipplePercent(50, 45);
+  };
+
+  const handleMoveScheduleToTomorrow = (id: string) => {
+    if (activePatternId !== null) return;
+    const dayItems = data.schedulesByDate[selectedDate] ?? [];
+    const target = dayItems.find((it) => it.id === id);
+    if (!target) return;
+    const snapshot = data;
+    const nextDate = shiftDateKey(selectedDate, 1);
+    setData((prev) => {
+      const curList = prev.schedulesByDate[selectedDate] ?? [];
+      const tomorrowList = prev.schedulesByDate[nextDate] ?? [];
+      return {
+        ...prev,
+        schedulesByDate: {
+          ...prev.schedulesByDate,
+          [selectedDate]: curList.filter((it) => it.id !== id),
+          [nextDate]: sortScheduleItems([
+            ...tomorrowList,
+            { ...target, completed: false },
+          ]),
+        },
+      };
+    });
+    if (selectedItemId === id) setSelectedItemId(null);
+    showUndoToast('翌日へ移動', snapshot);
+  };
+
   const handleDeleteItem = (id: string) => {
+    const snapshot = data;
     updateCurrentItems((items) => items.filter((item) => item.id !== id));
     if (selectedItemId === id) setSelectedItemId(null);
+    showUndoToast('予定を削除', snapshot);
   };
 
   // Checklist -> Schedule placement
@@ -962,14 +1108,17 @@ export const App: React.FC = () => {
   };
 
   const handleDeleteChecklistItem = (id: string) => {
+    const snapshot = data;
     setData((prev) => ({
       ...prev,
       checklistItems: prev.checklistItems.filter((item) => item.id !== id),
     }));
     if (selectedItemId === id) setSelectedItemId(null);
+    showUndoToast('チェックを削除', snapshot);
   };
 
   const handleClearCompletedChecklist = () => {
+    const snapshot = data;
     setData((prev) => ({
       ...prev,
       // Keep pinned routines safe when bulk-deleting completed items
@@ -979,6 +1128,7 @@ export const App: React.FC = () => {
     }));
     setSelectedItemId(null);
     pushRipplePercent(35, 86);
+    showUndoToast('実施済を削除', snapshot);
   };
 
   // Tag / Category CRUD, Reorder, Visibility & Custom/Preset Colors
@@ -1128,6 +1278,7 @@ export const App: React.FC = () => {
   };
 
   const handleDeletePattern = (patternId: string) => {
+    const snapshot = data;
     setData((prev) => ({
       ...prev,
       patterns: prev.patterns.filter((p) => p.id !== patternId),
@@ -1135,6 +1286,7 @@ export const App: React.FC = () => {
     if (activePatternId === patternId) {
       setActivePatternId(null);
     }
+    showUndoToast('パターンを削除', snapshot);
   };
 
   // Goal Management CRUD
@@ -1187,6 +1339,7 @@ export const App: React.FC = () => {
   };
 
   const handleDeleteGoalDomain = (domainId: string) => {
+    const snapshot = data;
     setData((prev) => ({
       ...prev,
       goalDomains: prev.goalDomains.filter((d) => d.id !== domainId),
@@ -1195,6 +1348,7 @@ export const App: React.FC = () => {
       setSelectedGoalDomainId(null);
       setSelectedGoalSubCat('ALL');
     }
+    showUndoToast('目標を削除', snapshot);
   };
 
   const handleUpdateGoalDomainMeta = (patch: {
@@ -1338,6 +1492,7 @@ export const App: React.FC = () => {
 
   const handleDeleteGoalReflection = (itemId: string) => {
     if (!activeGoalDomain) return;
+    const snapshot = data;
     updateGoalDomain(activeGoalDomain.id, (d) => {
       const nextRefs = d.reflections.filter((r) => r.id !== itemId);
       const usedSessionIds = new Set(nextRefs.map((r) => r.sessionId));
@@ -1350,15 +1505,18 @@ export const App: React.FC = () => {
         sessions: nextSessions,
       };
     });
+    showUndoToast('振り返りを削除', snapshot);
   };
 
   const handleDeleteGoalSession = (sessionId: string) => {
     if (!activeGoalDomain) return;
+    const snapshot = data;
     updateGoalDomain(activeGoalDomain.id, (d) => ({
       ...d,
       sessions: d.sessions.filter((s) => s.id !== sessionId),
       reflections: d.reflections.filter((r) => r.sessionId !== sessionId),
     }));
+    showUndoToast('履歴を削除', snapshot);
   };
 
   const handleStepDate = (delta: -1 | 1, e: React.MouseEvent) => {
@@ -1403,6 +1561,7 @@ export const App: React.FC = () => {
   const renderNowIndicator = () => (
     <motion.div
       key="now-indicator"
+      ref={nowIndicatorRef}
       layout="position"
       initial={{ opacity: 0, scaleX: 0.92 }}
       animate={{ opacity: 1, scaleX: 1 }}
@@ -1606,115 +1765,126 @@ export const App: React.FC = () => {
                       </>
                     ) : (
                       <>
-                        {visibleItems.map((item, idx) => {
-                          const rawCat = categoryMap.get(item.categoryId);
-                          const cat =
-                            rawCat && !rawCat.hidden ? rawCat : undefined;
-                          const linkedDom = item.linkedGoalDomainId
-                            ? goalDomainMap.get(item.linkedGoalDomainId)
-                            : undefined;
+                        {(() => {
+                          let runningMaxEndMin = -1;
+                          let runningMaxEndTimeStr = '';
+                          return visibleItems.map((item, idx) => {
+                            const rawCat = categoryMap.get(item.categoryId);
+                            const cat =
+                              rawCat && !rawCat.hidden ? rawCat : undefined;
+                            const linkedDom = item.linkedGoalDomainId
+                              ? goalDomainMap.get(item.linkedGoalDomainId)
+                              : undefined;
 
-                          const sMin = timeToMinutes(item.startTime);
-                          const eMin = timeToMinutes(item.endTime);
-                          const isActiveNow =
-                            !item.isAllDay &&
-                            showLiveTimeline &&
-                            !item.completed &&
-                            eMin > sMin &&
-                            nowMinutes >= sMin &&
-                            nowMinutes < eMin;
-                          const progress =
-                            isActiveNow && eMin > sMin
-                              ? (nowMinutes - sMin) / (eMin - sMin)
-                              : 0;
+                            const sMin = timeToMinutes(item.startTime);
+                            const eMin = timeToMinutes(item.endTime);
+                            const isActiveNow =
+                              !item.isAllDay &&
+                              showLiveTimeline &&
+                              !item.completed &&
+                              eMin > sMin &&
+                              nowMinutes >= sMin &&
+                              nowMinutes < eMin;
+                            const progress =
+                              isActiveNow && eMin > sMin
+                                ? (nowMinutes - sMin) / (eMin - sMin)
+                                : 0;
 
-                          // Free time gap detection (>= 30 mins between consecutive timed blocks)
-                          let prevTimedItem: ScheduleItem | null = null;
-                          if (!item.isAllDay) {
-                            for (let p = idx - 1; p >= 0; p--) {
-                              if (!visibleItems[p].isAllDay) {
-                                prevTimedItem = visibleItems[p];
-                                break;
-                              }
+                            // Overlap-aware free time gap detection (>= 30 mins after MAX preceding endTime)
+                            const prevMaxEndMin = runningMaxEndMin;
+                            const prevMaxEndStr = runningMaxEndTimeStr;
+                            const gapMinutes =
+                              data.settings.showFreeSlots &&
+                              categoryFilterId === 'all' &&
+                              !item.isAllDay &&
+                              prevMaxEndMin >= 0 &&
+                              sMin - prevMaxEndMin >= 30
+                                ? sMin - prevMaxEndMin
+                                : 0;
+
+                            if (!item.isAllDay && eMin > runningMaxEndMin) {
+                              runningMaxEndMin = eMin;
+                              runningMaxEndTimeStr = item.endTime;
                             }
-                          }
-                          const prevEndMin = prevTimedItem
-                            ? timeToMinutes(prevTimedItem.endTime)
-                            : -1;
-                          const gapMinutes =
-                            data.settings.showFreeSlots &&
-                            categoryFilterId === 'all' &&
-                            !item.isAllDay &&
-                            prevTimedItem &&
-                            sMin - prevEndMin >= 30
-                              ? sMin - prevEndMin
-                              : 0;
 
-                          return (
-                            <React.Fragment key={item.id}>
-                              {gapMinutes >= 30 && prevTimedItem && (
-                                <motion.button
-                                  type="button"
-                                  layout="position"
-                                  whileTap={{ scale: 0.96 }}
-                                  className="free-slot-gap-btn"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    emitRipple(e.clientX, e.clientY);
-                                    setPrefilledSlot({
-                                      start: prevTimedItem.endTime,
-                                      end: item.startTime,
-                                    });
-                                    setAddSheetOpen(true);
-                                  }}
-                                >
-                                  <span className="free-slot-node">
-                                    <Plus size={12} />
-                                  </span>
-                                  <span className="num-font">
-                                    {prevTimedItem.endTime} - {item.startTime}
-                                  </span>
-                                  <span className="free-slot-duration num-font">
-                                    空き {formatDurationJP(gapMinutes)}
-                                  </span>
-                                </motion.button>
-                              )}
+                            return (
+                              <React.Fragment key={item.id}>
+                                {gapMinutes >= 30 && prevMaxEndStr && (
+                                  <motion.button
+                                    type="button"
+                                    layout="position"
+                                    whileTap={{ scale: 0.96 }}
+                                    className="free-slot-gap-btn"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      emitRipple(e.clientX, e.clientY);
+                                      setPrefilledSlot({
+                                        start: prevMaxEndStr,
+                                        end: item.startTime,
+                                      });
+                                      setAddSheetOpen(true);
+                                    }}
+                                  >
+                                    <span className="free-slot-node">
+                                      <Plus size={12} />
+                                    </span>
+                                    <span className="num-font">
+                                      {prevMaxEndStr} - {item.startTime}
+                                    </span>
+                                    <span className="free-slot-duration num-font">
+                                      空き {formatDurationJP(gapMinutes)}
+                                    </span>
+                                  </motion.button>
+                                )}
 
-                              {nowIndicatorIndex === idx &&
-                                renderNowIndicator()}
+                                {nowIndicatorIndex === idx &&
+                                  renderNowIndicator()}
 
-                              <TimelineCard
-                                item={item}
-                                category={cat}
-                                categories={data.categories}
-                                palettes={data.palettes}
-                                goalDomains={data.goalDomains}
-                                linkedGoalDomain={linkedDom}
-                                isSelected={selectedItemId === item.id}
-                                isActiveNow={isActiveNow}
-                                activeProgress={progress}
-                                onSelect={() => setSelectedItemId(item.id)}
-                                onToggleComplete={() =>
-                                  handleToggleComplete(item.id)
-                                }
-                                onUpdate={handleUpdateItem}
-                                onDelete={() => handleDeleteItem(item.id)}
-                                onAddCategory={handleAddCategory}
-                                onUpdatePresetColor={handleUpdatePresetColor}
-                                onResetPresets={handleResetPresets}
-                                onOpenTagManager={() =>
-                                  setCategorySheetOpen(true)
-                                }
-                                onOpenGoalBriefing={(domId) =>
-                                  setBriefingDomainId(domId)
-                                }
-                                onOpenFocusTimer={(sched) =>
-                                  setFocusTimerItemId(sched.id)
-                                }
-                              />
-                            </React.Fragment>
-                          );
-                        })}
+                                <TimelineCard
+                                  item={item}
+                                  category={cat}
+                                  categories={data.categories}
+                                  palettes={data.palettes}
+                                  goalDomains={data.goalDomains}
+                                  linkedGoalDomain={linkedDom}
+                                  isSelected={selectedItemId === item.id}
+                                  isActiveNow={isActiveNow}
+                                  activeProgress={progress}
+                                  compactActions={data.settings.compactCards}
+                                  isPatternMode={activePattern !== null}
+                                  onSelect={() =>
+                                    setSelectedItemId((prev) =>
+                                      prev === item.id ? null : item.id
+                                    )
+                                  }
+                                  onToggleComplete={() =>
+                                    handleToggleComplete(item.id)
+                                  }
+                                  onShiftMinutes={(mins) =>
+                                    handleShiftScheduleMinutes(item.id, mins)
+                                  }
+                                  onMoveToTomorrow={() =>
+                                    handleMoveScheduleToTomorrow(item.id)
+                                  }
+                                  onUpdate={handleUpdateItem}
+                                  onDelete={() => handleDeleteItem(item.id)}
+                                  onAddCategory={handleAddCategory}
+                                  onUpdatePresetColor={handleUpdatePresetColor}
+                                  onResetPresets={handleResetPresets}
+                                  onOpenTagManager={() =>
+                                    setCategorySheetOpen(true)
+                                  }
+                                  onOpenGoalBriefing={(domId) =>
+                                    setBriefingDomainId(domId)
+                                  }
+                                  onOpenFocusTimer={(sched) =>
+                                    setFocusTimerItemId(sched.id)
+                                  }
+                                />
+                              </React.Fragment>
+                            );
+                          });
+                        })()}
                         {nowIndicatorIndex === visibleItems.length &&
                           renderNowIndicator()}
                       </>
@@ -1766,7 +1936,12 @@ export const App: React.FC = () => {
                                 categories={data.categories}
                                 palettes={data.palettes}
                                 isSelected={selectedItemId === item.id}
-                                onSelect={() => setSelectedItemId(item.id)}
+                                compactActions={data.settings.compactCards}
+                                onSelect={() =>
+                                  setSelectedItemId((prev) =>
+                                    prev === item.id ? null : item.id
+                                  )
+                                }
                                 onToggleComplete={() =>
                                   handleToggleChecklistComplete(item.id)
                                 }
@@ -1818,7 +1993,12 @@ export const App: React.FC = () => {
                                 categories={data.categories}
                                 palettes={data.palettes}
                                 isSelected={selectedItemId === item.id}
-                                onSelect={() => setSelectedItemId(item.id)}
+                                compactActions={data.settings.compactCards}
+                                onSelect={() =>
+                                  setSelectedItemId((prev) =>
+                                    prev === item.id ? null : item.id
+                                  )
+                                }
                                 onToggleComplete={() =>
                                   handleToggleChecklistComplete(item.id)
                                 }
@@ -1860,6 +2040,7 @@ export const App: React.FC = () => {
                     domain={activeGoalDomain}
                     palettes={data.palettes}
                     selectedSubCategory={selectedGoalSubCat}
+                    compactActions={data.settings.compactCards}
                     onUpdateDomainMeta={handleUpdateGoalDomainMeta}
                     onAddSubCategory={handleAddGoalSubCategory}
                     onToggleMastered={handleToggleGoalMastered}
@@ -1890,6 +2071,68 @@ export const App: React.FC = () => {
 
           {/* Bottom Thumb Zone Controls */}
           <div className="thumb-zone-dock">
+            {toastBanner && (
+              <motion.div
+                key={toastBanner.id}
+                initial={{ opacity: 0, y: 10, scale: 0.96 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                transition={SPRING}
+                className="floating-toast-pill"
+              >
+                {toastBanner.kind === 'undo' ? (
+                  <>
+                    <span className="floating-toast-label">
+                      {toastBanner.label}
+                    </span>
+                    <button
+                      type="button"
+                      className="floating-toast-action"
+                      onClick={() => {
+                        setData(toastBanner.snapshot);
+                        setToastBanner(null);
+                        pushRipplePercent(50, 80);
+                      }}
+                    >
+                      <RotateCcw size={13} />
+                      <span>戻す</span>
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <span className="floating-toast-label">
+                      <Check size={13} />
+                      <span>{toastBanner.domainName}</span>
+                    </span>
+                    <button
+                      type="button"
+                      className="floating-toast-action"
+                      onClick={() => {
+                        const { domainId, dateKey } = toastBanner;
+                        setToastBanner(null);
+                        setSelectedGoalDomainId(domainId);
+                        setSelectedGoalSubCat('ALL');
+                        setViewMode('goals');
+                        setPrefilledGoalLogDate(dateKey);
+                        setLogGoalSessionSheetOpen(true);
+                        pushRipplePercent(50, 80);
+                      }}
+                    >
+                      <span>振り返りを記録</span>
+                      <ArrowUpRight size={13} />
+                    </button>
+                  </>
+                )}
+                <button
+                  type="button"
+                  className="floating-toast-dismiss"
+                  aria-label="閉じる"
+                  onClick={() => setToastBanner(null)}
+                >
+                  <X size={13} />
+                </button>
+              </motion.div>
+            )}
+
             {/* Filter Pills Strip + Always-Visible Pinned Tag Edit Button */}
             {viewMode !== 'goals' ? (
               <div className="category-strip-row">
@@ -2110,6 +2353,22 @@ export const App: React.FC = () => {
                     </div>
                   )}
 
+                  {!activePattern && selectedDate !== todayKey && (
+                    <motion.button
+                      type="button"
+                      whileTap={{ scale: 0.92 }}
+                      className="dock-today-btn"
+                      onClick={(e) => {
+                        setDateDirection(todayKey >= selectedDate ? 1 : -1);
+                        autoScrolledKeyRef.current = '';
+                        setSelectedDate(todayKey);
+                        emitRipple(e.clientX, e.clientY);
+                      }}
+                    >
+                      今日
+                    </motion.button>
+                  )}
+
                   <motion.button
                     type="button"
                     whileTap={{ scale: 0.92 }}
@@ -2197,6 +2456,7 @@ export const App: React.FC = () => {
                     className="dock-primary-add-btn"
                     onClick={(e) => {
                       emitRipple(e.clientX, e.clientY);
+                      setPrefilledGoalLogDate(undefined);
                       setLogGoalSessionSheetOpen(true);
                     }}
                   >
@@ -2423,9 +2683,13 @@ export const App: React.FC = () => {
               initialSubCategory={
                 selectedGoalSubCat === 'ALL' ? '' : selectedGoalSubCat
               }
+              defaultDate={prefilledGoalLogDate}
               onAddSubCategory={handleAddGoalSubCategory}
               onOpenSubCategoryManager={() => setGoalSubCatSheetOpen(true)}
-              onClose={() => setLogGoalSessionSheetOpen(false)}
+              onClose={() => {
+                setLogGoalSessionSheetOpen(false);
+                setPrefilledGoalLogDate(undefined);
+              }}
               onSaveSession={handleSaveGoalSession}
             />
 

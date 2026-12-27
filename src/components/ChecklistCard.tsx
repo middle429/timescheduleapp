@@ -24,6 +24,7 @@ interface ChecklistCardProps {
   categories: Category[];
   palettes: ColorPalette[];
   isSelected: boolean;
+  compactActions?: boolean;
   onSelect: () => void;
   onToggleComplete: () => void;
   onTogglePin: () => void;
@@ -48,6 +49,7 @@ export const ChecklistCard: React.FC<ChecklistCardProps> = ({
   categories,
   palettes,
   isSelected,
+  compactActions = true,
   onSelect,
   onToggleComplete,
   onTogglePin,
@@ -250,80 +252,82 @@ export const ChecklistCard: React.FC<ChecklistCardProps> = ({
               <div className="card-memo">{item.memo}</div>
             )}
 
-            <div className="card-actions-row">
-              {!item.completed && (
+            {(!compactActions || isSelected) && (
+              <div className="card-actions-row">
+                {!item.completed && (
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.9 }}
+                    className="card-icon-action-btn"
+                    aria-label="予定へ追加"
+                    title="予定へ追加"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onSendToSchedule();
+                    }}
+                  >
+                    <CalendarPlus size={14} />
+                  </motion.button>
+                )}
+
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.9 }}
+                  className={`card-icon-action-btn ${item.pinned ? 'is-done' : ''}`}
+                  aria-label="ルーティン切替"
+                  title="ルーティン切替"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onTogglePin();
+                  }}
+                >
+                  <Repeat size={14} />
+                </motion.button>
+
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.9 }}
+                  className={`card-icon-action-btn ${!item.completed ? 'is-primary-subtle' : ''}`}
+                  aria-label={item.completed ? '未実施に戻す' : '実施済にする'}
+                  title={item.completed ? '未実施に戻す' : '実施済にする'}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onToggleComplete();
+                  }}
+                >
+                  {item.completed ? (
+                    <RotateCcw size={14} />
+                  ) : (
+                    <Check size={15} />
+                  )}
+                </motion.button>
+
                 <motion.button
                   type="button"
                   whileTap={{ scale: 0.9 }}
                   className="card-icon-action-btn"
-                  aria-label="予定へ追加"
-                  title="予定へ追加"
+                  aria-label="編集"
+                  title="編集"
+                  onClick={startEdit}
+                >
+                  <Pencil size={14} />
+                </motion.button>
+
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.9 }}
+                  className="card-icon-action-btn danger"
+                  aria-label="削除"
+                  title="削除"
                   onClick={(e) => {
                     e.stopPropagation();
-                    onSendToSchedule();
+                    onDelete();
                   }}
                 >
-                  <CalendarPlus size={14} />
+                  <Trash2 size={14} />
                 </motion.button>
-              )}
-
-              <motion.button
-                type="button"
-                whileTap={{ scale: 0.9 }}
-                className={`card-icon-action-btn ${item.pinned ? 'is-done' : ''}`}
-                aria-label="ルーティン切替"
-                title="ルーティン切替"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onTogglePin();
-                }}
-              >
-                <Repeat size={14} />
-              </motion.button>
-
-              <motion.button
-                type="button"
-                whileTap={{ scale: 0.9 }}
-                className={`card-icon-action-btn ${!item.completed ? 'is-primary-subtle' : ''}`}
-                aria-label={item.completed ? '未実施に戻す' : '実施済にする'}
-                title={item.completed ? '未実施に戻す' : '実施済にする'}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onToggleComplete();
-                }}
-              >
-                {item.completed ? (
-                  <RotateCcw size={14} />
-                ) : (
-                  <Check size={15} />
-                )}
-              </motion.button>
-
-              <motion.button
-                type="button"
-                whileTap={{ scale: 0.9 }}
-                className="card-icon-action-btn"
-                aria-label="編集"
-                title="編集"
-                onClick={startEdit}
-              >
-                <Pencil size={14} />
-              </motion.button>
-
-              <motion.button
-                type="button"
-                whileTap={{ scale: 0.9 }}
-                className="card-icon-action-btn danger"
-                aria-label="削除"
-                title="削除"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onDelete();
-                }}
-              >
-                <Trash2 size={14} />
-              </motion.button>
-            </div>
+              </div>
+            )}
           </>
         )}
       </motion.div>

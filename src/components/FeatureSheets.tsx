@@ -1,9 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import QRCode from 'qrcode';
 import {
   ArrowUpRight,
   Calendar,
   CalendarPlus,
+  Camera,
   Check,
   ClipboardPaste,
   Copy,
@@ -31,6 +31,8 @@ import {
 } from '../types';
 import {
   formatDateKey,
+  minutesToHHMM,
+  normalizeTimeRange,
   parseBackupJson,
   shiftDateKey,
   timeToMinutes,
@@ -42,6 +44,7 @@ import {
   buildShareableGasUrl,
   cleanAccessKeyInput,
   copyTextSafe,
+  decodeQrFromImageFile,
 } from '../googleCalendar';
 import { SheetShell } from './BottomSheets';
 import { CheckNodeButton } from './MotionEffects';
@@ -113,11 +116,15 @@ export const ScheduleFromChecklistSheet: React.FC<
             className="sheet-btn-save"
             onClick={() => {
               if (!item) return;
+              const norm = normalizeTimeRange(
+                startTime || '09:00',
+                endTime || '10:00'
+              );
               onConfirm({
                 checklistItem: item,
                 dateKey: dateKey || targetDate,
-                startTime: startTime || '09:00',
-                endTime: endTime || '10:00',
+                startTime: norm.startTime,
+                endTime: norm.endTime,
                 linkedGoalDomainId,
               });
               onClose();
@@ -146,27 +153,77 @@ export const ScheduleFromChecklistSheet: React.FC<
             aria-label="日付"
           />
 
-          <div className="time-inputs-row">
-            <input
-              type="time"
-              className="glass-input time-input num-font"
-              value={startTime}
-              onChange={(e) => setStartTime(e.target.value)}
-              aria-label="開始時刻"
-            />
-            <span
-              className="num-font"
-              style={{ opacity: 0.55, fontWeight: 700 }}
-            >
-              〜
-            </span>
-            <input
-              type="time"
-              className="glass-input time-input num-font"
-              value={endTime}
-              onChange={(e) => setEndTime(e.target.value)}
-              aria-label="終了時刻"
-            />
+          <div className="time-range-block">
+            <div className="time-inputs-row">
+              <input
+                type="time"
+                className="glass-input time-input num-font"
+                value={startTime}
+                onChange={(e) => {
+                  const nextStart = e.target.value;
+                  if (!nextStart) {
+                    setStartTime(nextStart);
+                    return;
+                  }
+                  const prevDur =
+                    timeToMinutes(endTime) - timeToMinutes(startTime);
+                  const keepDur = prevDur > 0 ? prevDur : 60;
+                  setStartTime(nextStart);
+                  setEndTime(
+                    minutesToHHMM(
+                      Math.min(
+                        23 * 60 + 59,
+                        timeToMinutes(nextStart) + keepDur
+                      )
+                    )
+                  );
+                }}
+                aria-label="開始時刻"
+              />
+              <span
+                className="num-font"
+                style={{ opacity: 0.55, fontWeight: 700 }}
+              >
+                〜
+              </span>
+              <input
+                type="time"
+                className="glass-input time-input num-font"
+                value={endTime}
+                onChange={(e) => setEndTime(e.target.value)}
+                aria-label="終了時刻"
+              />
+            </div>
+
+            <div className="quick-duration-row">
+              {[
+                { label: '30m', mins: 30 },
+                { label: '1h', mins: 60 },
+                { label: '1.5h', mins: 90 },
+                { label: '2h', mins: 120 },
+              ].map((qd) => {
+                const curDur =
+                  timeToMinutes(endTime) - timeToMinutes(startTime);
+                const active = curDur === qd.mins;
+                return (
+                  <button
+                    key={qd.mins}
+                    type="button"
+                    className={`cat-filter-pill quick-dur-pill num-font ${active ? 'is-active-pill' : ''}`}
+                    onClick={() => {
+                      const sMin = timeToMinutes(startTime || '09:00');
+                      setEndTime(
+                        minutesToHHMM(
+                          Math.min(23 * 60 + 59, sMin + qd.mins)
+                        )
+                      );
+                    }}
+                  >
+                    {qd.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           {goalDomains.length > 0 && (
@@ -364,8 +421,9 @@ export const FocusTimerSheet: React.FC<FocusTimerSheetProps> = ({
 }) => {
   const [mode, setMode] = useState<TimerPresetMode>('schedule');
   const [running, setRunning] = useState(true);
-  const [customRemaining, setCustomRemaining] = useState(25 * 60);
   const [customTotal, setCustomTotal] = useState(25 * 60);
+  const [targetEndMs, setTargetEndMs] = useState<number | null>(null);
+  const [pausedRemaining, setPausedRemaining] = useState(25 * 60);
   const [wallNow, setWallNow] = useState(() => new Date());
 
   useEffect(() => {
@@ -376,10 +434,12 @@ export const FocusTimerSheet: React.FC<FocusTimerSheetProps> = ({
       const endSec = timeToMinutes(item.endTime) * 60;
       if (endSec > nowSec) {
         setMode('schedule');
+        setTargetEndMs(null);
       } else {
         setMode('pomo25');
         setCustomTotal(25 * 60);
-        setCustomRemaining(25 * 60);
+        setPausedRemaining(25 * 60);
+        setTargetEndMs(now.getTime() + 25 * 60 * 1000);
       }
       setRunning(true);
       setWallNow(now);
@@ -390,24 +450,61 @@ export const FocusTimerSheet: React.FC<FocusTimerSheetProps> = ({
     if (!item) return;
     const id = window.setInterval(() => {
       setWallNow(new Date());
-      if (mode !== 'schedule' && running) {
-        setCustomRemaining((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 500);
+    const onVis = () => {
+      if (document.visibilityState === 'visible') {
+        setWallNow(new Date());
       }
-    }, 1000);
-    return () => window.clearInterval(id);
-  }, [item, mode, running]);
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, [item]);
 
   const switchMode = (next: TimerPresetMode) => {
+    const now = new Date();
+    setWallNow(now);
     setMode(next);
     if (next === 'pomo25') {
       setCustomTotal(25 * 60);
-      setCustomRemaining(25 * 60);
+      setPausedRemaining(25 * 60);
+      setTargetEndMs(now.getTime() + 25 * 60 * 1000);
       setRunning(true);
     } else if (next === 'break5') {
       setCustomTotal(5 * 60);
-      setCustomRemaining(5 * 60);
+      setPausedRemaining(5 * 60);
+      setTargetEndMs(now.getTime() + 5 * 60 * 1000);
+      setRunning(true);
+    } else {
+      setTargetEndMs(null);
       setRunning(true);
     }
+  };
+
+  const togglePauseResume = () => {
+    const nowMs = Date.now();
+    if (running) {
+      const rem = targetEndMs
+        ? Math.max(0, Math.ceil((targetEndMs - nowMs) / 1000))
+        : pausedRemaining;
+      setPausedRemaining(rem);
+      setTargetEndMs(null);
+      setRunning(false);
+    } else {
+      setTargetEndMs(nowMs + pausedRemaining * 1000);
+      setWallNow(new Date(nowMs));
+      setRunning(true);
+    }
+  };
+
+  const resetCustomTimer = () => {
+    const nowMs = Date.now();
+    setPausedRemaining(customTotal);
+    setTargetEndMs(nowMs + customTotal * 1000);
+    setWallNow(new Date(nowMs));
+    setRunning(true);
   };
 
   const { remainingSec, progressRatio } = useMemo(() => {
@@ -427,12 +524,23 @@ export const FocusTimerSheet: React.FC<FocusTimerSheetProps> = ({
         progressRatio: Math.min(1, Math.max(0, 1 - elapsed / total)),
       };
     }
+    const curRem = running && targetEndMs
+      ? Math.max(0, Math.ceil((targetEndMs - wallNow.getTime()) / 1000))
+      : pausedRemaining;
     return {
-      remainingSec: customRemaining,
+      remainingSec: curRem,
       progressRatio:
-        customTotal > 0 ? Math.max(0, customRemaining / customTotal) : 0,
+        customTotal > 0 ? Math.max(0, curRem / customTotal) : 0,
     };
-  }, [item, mode, wallNow, customRemaining, customTotal]);
+  }, [
+    item,
+    mode,
+    wallNow,
+    running,
+    targetEndMs,
+    pausedRemaining,
+    customTotal,
+  ]);
 
   const radius = 86;
   const circumference = 2 * Math.PI * radius;
@@ -455,7 +563,7 @@ export const FocusTimerSheet: React.FC<FocusTimerSheetProps> = ({
             <button
               type="button"
               className="sheet-btn-close"
-              onClick={() => setRunning((r) => !r)}
+              onClick={togglePauseResume}
             >
               {running ? <Pause size={16} /> : <Play size={16} />}
               {running ? '停止' : '再開'}
@@ -508,10 +616,7 @@ export const FocusTimerSheet: React.FC<FocusTimerSheetProps> = ({
                 type="button"
                 className="cat-icon-btn"
                 aria-label="リセット"
-                onClick={() => {
-                  setCustomRemaining(customTotal);
-                  setRunning(true);
-                }}
+                onClick={resetCustomTimer}
               >
                 <RotateCcw size={13} />
               </button>
@@ -619,11 +724,13 @@ export const InsightsAndDataSheet: React.FC<InsightsAndDataSheetProps> = ({
   onImportData,
 }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const qrFileInputRef = useRef<HTMLInputElement | null>(null);
   const [copied, setCopied] = useState(false);
   const [scriptCopied, setScriptCopied] = useState(false);
   const [shareUrlCopied, setShareUrlCopied] = useState(false);
   const [showGCalQr, setShowGCalQr] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
+  const [qrScanError, setQrScanError] = useState(false);
   const [showGCalSetup, setShowGCalSetup] = useState(false);
   const [showGCalGuide, setShowGCalGuide] = useState(false);
   const [gasUrlDraft, setGasUrlDraft] = useState('');
@@ -643,6 +750,7 @@ export const InsightsAndDataSheet: React.FC<InsightsAndDataSheetProps> = ({
       setScriptCopied(false);
       setShareUrlCopied(false);
       setShowGCalQr(false);
+      setQrScanError(false);
       setPasteHintError(false);
       setShowGCalSetup(!data.settings.googleCalendarUrl);
       setShowGCalGuide(false);
@@ -664,14 +772,17 @@ export const InsightsAndDataSheet: React.FC<InsightsAndDataSheetProps> = ({
     );
     if (!syncLink) return;
     let cancelled = false;
-    QRCode.toDataURL(syncLink, {
-      width: 224,
-      margin: 2,
-      color: {
-        dark: '#07080b',
-        light: '#f8fafc',
-      },
-    })
+    import('qrcode')
+      .then(({ default: QRCode }) =>
+        QRCode.toDataURL(syncLink, {
+          width: 224,
+          margin: 2,
+          color: {
+            dark: '#07080b',
+            light: '#f8fafc',
+          },
+        })
+      )
       .then((url) => {
         if (!cancelled) setQrDataUrl(url);
       })
@@ -818,6 +929,36 @@ export const InsightsAndDataSheet: React.FC<InsightsAndDataSheetProps> = ({
       }
     }
     setGasKeyDraft(cleanAccessKeyInput(trimmed));
+  };
+
+  const handleQrImageSelected = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setQrScanError(false);
+    const decoded = await decodeQrFromImageFile(file);
+    if (!decoded) {
+      setQrScanError(true);
+      return;
+    }
+    // Extract gcal param if it's our #gcal= link, else treat as direct GAS URL
+    let urlToConnect = decoded;
+    try {
+      const u = new URL(decoded);
+      if (u.hash.includes('gcal=')) {
+        const g = new URLSearchParams(u.hash.replace(/^#/, '')).get('gcal');
+        if (g) urlToConnect = g;
+      }
+    } catch {
+      // ignore
+    }
+    applyPastedGCalText(urlToConnect);
+    const ok = await onConnectGoogleCalendar(urlToConnect);
+    if (ok) {
+      setShowGCalSetup(false);
+    }
   };
 
   const handleOneTapPasteGCal = async () => {
@@ -1001,6 +1142,22 @@ export const InsightsAndDataSheet: React.FC<InsightsAndDataSheetProps> = ({
           </button>
         </div>
 
+        <div
+          className="toggle-setting-row"
+          onClick={() =>
+            onUpdateSettings({ compactCards: !data.settings.compactCards })
+          }
+        >
+          <span>カード操作ボタンを折りたたみ</span>
+          <button
+            type="button"
+            className={`glass-switch-btn ${data.settings.compactCards ? 'on' : ''}`}
+            aria-label="カード操作ボタンを折りたたみ"
+          >
+            <span className="glass-switch-knob" />
+          </button>
+        </div>
+
         {isGCalConnected && (
           <div
             className="toggle-setting-row"
@@ -1036,7 +1193,23 @@ export const InsightsAndDataSheet: React.FC<InsightsAndDataSheetProps> = ({
           </div>
 
           <div className="gcal-header-actions">
-            {isGCalConnected && (
+            <div
+          className="toggle-setting-row"
+          onClick={() =>
+            onUpdateSettings({ compactCards: !data.settings.compactCards })
+          }
+        >
+          <span>カード操作ボタンを折りたたみ</span>
+          <button
+            type="button"
+            className={`glass-switch-btn ${data.settings.compactCards ? 'on' : ''}`}
+            aria-label="カード操作ボタンを折りたたみ"
+          >
+            <span className="glass-switch-knob" />
+          </button>
+        </div>
+
+        {isGCalConnected && (
               <>
                 <button
                   type="button"
@@ -1229,6 +1402,15 @@ export const InsightsAndDataSheet: React.FC<InsightsAndDataSheetProps> = ({
               <button
                 type="button"
                 className="mini-action-btn gcal-paste-btn"
+                onClick={() => qrFileInputRef.current?.click()}
+                title="PCのQRコードをカメラ・画像から読み取る"
+              >
+                <Camera size={14} />
+                QR読取
+              </button>
+              <button
+                type="button"
+                className="mini-action-btn gcal-paste-btn"
                 onClick={handleOneTapPasteGCal}
                 title="クリップボードから貼り付け"
               >
@@ -1255,6 +1437,20 @@ export const InsightsAndDataSheet: React.FC<InsightsAndDataSheetProps> = ({
                 連携
               </button>
             </div>
+
+            <input
+              ref={qrFileInputRef}
+              type="file"
+              accept="image/*"
+              style={{ display: 'none' }}
+              onChange={handleQrImageSelected}
+            />
+
+            {qrScanError && (
+              <div className="gcal-error-msg">
+                画像からQRコードを検出できませんでした。QRコードが大きく写るように撮影してください
+              </div>
+            )}
 
             {pasteHintError && (
               <div className="gcal-guide-steps">

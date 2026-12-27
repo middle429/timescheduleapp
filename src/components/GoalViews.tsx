@@ -43,6 +43,7 @@ export const GoalDomainListView: React.FC<GoalDomainListViewProps> = ({
   onOpenAddDomain,
 }) => {
   const [sheenMap, setSheenMap] = useState<Record<string, number>>({});
+  const [armedDeleteId, setArmedDeleteId] = useState<string | null>(null);
 
   if (domains.length === 0) {
     return (
@@ -161,15 +162,39 @@ export const GoalDomainListView: React.FC<GoalDomainListViewProps> = ({
 
                     <button
                       type="button"
-                      className="cat-icon-btn danger"
-                      style={{ width: 28, height: 28 }}
+                      className={`cat-icon-btn danger ${armedDeleteId === domain.id ? 'is-armed-danger' : ''}`}
+                      style={
+                        armedDeleteId === domain.id
+                          ? { width: 'auto', height: 28, padding: '0 9px', borderRadius: 999 }
+                          : { width: 28, height: 28 }
+                      }
                       aria-label="削除"
+                      title={
+                        armedDeleteId === domain.id
+                          ? 'もう一度押して削除'
+                          : '削除'
+                      }
                       onClick={(e) => {
                         e.stopPropagation();
-                        onDeleteDomain(domain.id);
+                        if (armedDeleteId === domain.id) {
+                          setArmedDeleteId(null);
+                          onDeleteDomain(domain.id);
+                        } else {
+                          setArmedDeleteId(domain.id);
+                          window.setTimeout(() => {
+                            setArmedDeleteId((cur) =>
+                              cur === domain.id ? null : cur
+                            );
+                          }, 3200);
+                        }
                       }}
                     >
                       <Trash2 size={13} />
+                      {armedDeleteId === domain.id && (
+                        <span style={{ fontSize: '0.7rem', fontWeight: 700, marginLeft: 4 }}>
+                          削除
+                        </span>
+                      )}
                     </button>
 
                     <ChevronRight
@@ -212,6 +237,7 @@ interface ReflectionCardProps {
   sessionDate?: string;
   domainColor: string;
   subCategories: string[];
+  compactActions?: boolean;
   onToggleMastered: () => void;
   onUpdate: (text: string, category: string) => void;
   onDelete: () => void;
@@ -223,6 +249,7 @@ const ReflectionCard: React.FC<ReflectionCardProps> = ({
   sessionDate,
   domainColor,
   subCategories,
+  compactActions = true,
   onToggleMastered,
   onUpdate,
   onDelete,
@@ -230,6 +257,7 @@ const ReflectionCard: React.FC<ReflectionCardProps> = ({
 }) => {
   const isMastered = item.status === 'mastered';
   const [isEditing, setIsEditing] = useState(false);
+  const [isSelected, setIsSelected] = useState(false);
   const [textDraft, setTextDraft] = useState(item.text);
   const [catDraft, setCatDraft] = useState(item.category || '');
   const [addingCat, setAddingCat] = useState(false);
@@ -283,8 +311,14 @@ const ReflectionCard: React.FC<ReflectionCardProps> = ({
       <motion.div
         layout
         transition={SPRING}
-        onClick={() => setSheenKey((k) => k + 1)}
-        className={`glass-card ${isMastered && !isEditing ? 'is-completed' : ''}`}
+        onClick={(e) => {
+          e.stopPropagation();
+          setSheenKey((k) => k + 1);
+          if (!isEditing) {
+            setIsSelected((v) => !v);
+          }
+        }}
+        className={`glass-card ${isMastered && !isEditing ? 'is-completed' : ''} ${isSelected ? 'is-selected' : ''}`}
       >
         <GlassSheenSweep triggerKey={sheenKey} />
 
@@ -434,53 +468,55 @@ const ReflectionCard: React.FC<ReflectionCardProps> = ({
               {item.text}
             </div>
 
-            <div className="card-actions-row">
-              <motion.button
-                type="button"
-                whileTap={{ scale: 0.9 }}
-                className={`card-icon-action-btn ${!isMastered ? 'is-primary-subtle' : ''}`}
-                aria-label={isMastered ? '戻す' : '完了'}
-                title={isMastered ? '戻す' : '完了'}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setSheenKey((k) => k + 1);
-                  onToggleMastered();
-                }}
-              >
-                {isMastered ? (
-                  <RotateCcw size={14} />
-                ) : (
-                  <Check size={15} />
-                )}
-              </motion.button>
-
-              {!isMastered && (
+            {(!compactActions || isSelected) && (
+              <div className="card-actions-row">
                 <motion.button
                   type="button"
                   whileTap={{ scale: 0.9 }}
-                  className="card-icon-action-btn"
-                  aria-label="編集"
-                  title="編集"
-                  onClick={openEdit}
+                  className={`card-icon-action-btn ${!isMastered ? 'is-primary-subtle' : ''}`}
+                  aria-label={isMastered ? '戻す' : '完了'}
+                  title={isMastered ? '戻す' : '完了'}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setSheenKey((k) => k + 1);
+                    onToggleMastered();
+                  }}
                 >
-                  <Pencil size={14} />
+                  {isMastered ? (
+                    <RotateCcw size={14} />
+                  ) : (
+                    <Check size={15} />
+                  )}
                 </motion.button>
-              )}
 
-              <motion.button
-                type="button"
-                whileTap={{ scale: 0.9 }}
-                className="card-icon-action-btn danger"
-                aria-label="削除"
-                title="削除"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onDelete();
-                }}
-              >
-                <Trash2 size={14} />
-              </motion.button>
-            </div>
+                {!isMastered && (
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.9 }}
+                    className="card-icon-action-btn"
+                    aria-label="編集"
+                    title="編集"
+                    onClick={openEdit}
+                  >
+                    <Pencil size={14} />
+                  </motion.button>
+                )}
+
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.9 }}
+                  className="card-icon-action-btn danger"
+                  aria-label="削除"
+                  title="削除"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onDelete();
+                  }}
+                >
+                  <Trash2 size={14} />
+                </motion.button>
+              </div>
+            )}
           </>
         )}
       </motion.div>
@@ -495,6 +531,7 @@ interface GoalDomainDetailViewProps {
   domain: GoalDomain;
   palettes: ColorPalette[];
   selectedSubCategory: string; // 'ALL' or sub-category string
+  compactActions?: boolean;
   onUpdateDomainMeta: (patch: {
     name: string;
     goal: string;
@@ -515,6 +552,7 @@ export const GoalDomainDetailView: React.FC<GoalDomainDetailViewProps> = ({
   domain,
   palettes,
   selectedSubCategory,
+  compactActions = true,
   onUpdateDomainMeta,
   onAddSubCategory,
   onToggleMastered,
@@ -824,6 +862,7 @@ export const GoalDomainDetailView: React.FC<GoalDomainDetailViewProps> = ({
                       sessionDate={sessionDateMap.get(item.sessionId)}
                       domainColor={domainColor}
                       subCategories={domain.categories}
+                      compactActions={compactActions}
                       onToggleMastered={() => onToggleMastered(item.id)}
                       onUpdate={(txt, cat) =>
                         onUpdateItem(item.id, txt, cat)
@@ -1001,6 +1040,7 @@ export const GoalDomainDetailView: React.FC<GoalDomainDetailViewProps> = ({
                     sessionDate={sessionDateMap.get(item.sessionId)}
                     domainColor={domainColor}
                     subCategories={domain.categories}
+                    compactActions={compactActions}
                     onToggleMastered={() => onToggleMastered(item.id)}
                     onUpdate={(txt, cat) =>
                       onUpdateItem(item.id, txt, cat)

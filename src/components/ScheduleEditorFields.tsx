@@ -7,7 +7,15 @@ import {
   GoalDomain,
   resolveCategoryColor,
 } from '../types';
+import { minutesToHHMM, timeToMinutes } from '../storage';
 import { TagColorPicker } from './TagColorPicker';
+
+const QUICK_DURATIONS = [
+  { label: '30m', mins: 30 },
+  { label: '1h', mins: 60 },
+  { label: '1.5h', mins: 90 },
+  { label: '2h', mins: 120 },
+];
 
 export interface ScheduleDraft {
   startTime: string;
@@ -76,24 +84,71 @@ export const ScheduleEditorFields: React.FC<ScheduleEditorFieldsProps> = ({
   return (
     <>
       {showTimeRange && (
-        <div className="time-inputs-row">
-          <input
-            type="time"
-            className="glass-input time-input num-font"
-            value={draft.startTime}
-            onChange={(e) => onChange({ ...draft, startTime: e.target.value })}
-            aria-label="開始時刻"
-          />
-          <span className="num-font" style={{ opacity: 0.55, fontWeight: 700 }}>
-            〜
-          </span>
-          <input
-            type="time"
-            className="glass-input time-input num-font"
-            value={draft.endTime}
-            onChange={(e) => onChange({ ...draft, endTime: e.target.value })}
-            aria-label="終了時刻"
-          />
+        <div className="time-range-block">
+          <div className="time-inputs-row">
+            <input
+              type="time"
+              className="glass-input time-input num-font"
+              value={draft.startTime}
+              onChange={(e) => {
+                const nextStart = e.target.value;
+                if (!nextStart) {
+                  onChange({ ...draft, startTime: nextStart });
+                  return;
+                }
+                const prevDur =
+                  timeToMinutes(draft.endTime) - timeToMinutes(draft.startTime);
+                const keepDur = prevDur > 0 ? prevDur : 60;
+                const nextEnd = minutesToHHMM(
+                  Math.min(23 * 60 + 59, timeToMinutes(nextStart) + keepDur)
+                );
+                onChange({
+                  ...draft,
+                  startTime: nextStart,
+                  endTime: nextEnd,
+                });
+              }}
+              aria-label="開始時刻"
+            />
+            <span className="num-font" style={{ opacity: 0.55, fontWeight: 700 }}>
+              〜
+            </span>
+            <input
+              type="time"
+              className="glass-input time-input num-font"
+              value={draft.endTime}
+              onChange={(e) =>
+                onChange({ ...draft, endTime: e.target.value })
+              }
+              aria-label="終了時刻"
+            />
+          </div>
+
+          <div className="quick-duration-row">
+            {QUICK_DURATIONS.map((qd) => {
+              const curDur =
+                timeToMinutes(draft.endTime) - timeToMinutes(draft.startTime);
+              const active = curDur === qd.mins;
+              return (
+                <button
+                  key={qd.mins}
+                  type="button"
+                  className={`cat-filter-pill quick-dur-pill num-font ${active ? 'is-active-pill' : ''}`}
+                  onClick={() => {
+                    const sMin = timeToMinutes(draft.startTime || '09:00');
+                    onChange({
+                      ...draft,
+                      endTime: minutesToHHMM(
+                        Math.min(23 * 60 + 59, sMin + qd.mins)
+                      ),
+                    });
+                  }}
+                >
+                  {qd.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
       )}
 

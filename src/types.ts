@@ -110,6 +110,7 @@ export interface GoalDomain {
 export interface AppSettings {
   showFreeSlots: boolean;
   autoApplyWeekdayPatterns: boolean;
+  compactCards: boolean;
   showGoogleCalendar: boolean;
   googleCalendarUrl: string;
   googleCalendarKey: string;

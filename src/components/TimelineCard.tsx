@@ -1,6 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Calendar, Check, Pencil, Target, Timer, Trash2, X } from 'lucide-react';
+import {
+  ArrowRight,
+  Calendar,
+  Check,
+  Pencil,
+  Target,
+  Timer,
+  Trash2,
+  X,
+} from 'lucide-react';
 import {
   Category,
   ColorPalette,
@@ -8,6 +17,7 @@ import {
   ScheduleItem,
   resolveCategoryColor,
 } from '../types';
+import { normalizeTimeRange } from '../storage';
 import { ScheduleDraft, ScheduleEditorFields } from './ScheduleEditorFields';
 import { CheckNodeButton, GlassSheenSweep } from './MotionEffects';
 
@@ -21,8 +31,12 @@ interface TimelineCardProps {
   isSelected: boolean;
   isActiveNow: boolean;
   activeProgress: number;
+  compactActions?: boolean;
+  isPatternMode?: boolean;
   onSelect: () => void;
   onToggleComplete: () => void;
+  onShiftMinutes?: (mins: number) => void;
+  onMoveToTomorrow?: () => void;
   onUpdate: (updated: ScheduleItem) => void;
   onDelete: () => void;
   onAddCategory: (
@@ -49,8 +63,12 @@ export const TimelineCard: React.FC<TimelineCardProps> = ({
   isSelected,
   isActiveNow,
   activeProgress,
+  compactActions = true,
+  isPatternMode = false,
   onSelect,
   onToggleComplete,
+  onShiftMinutes,
+  onMoveToTomorrow,
   onUpdate,
   onDelete,
   onAddCategory,
@@ -104,10 +122,14 @@ export const TimelineCard: React.FC<TimelineCardProps> = ({
   const handleSave = (e: React.MouseEvent) => {
     e.stopPropagation();
     if (!draft.title.trim()) return;
+    const norm = normalizeTimeRange(
+      draft.startTime || item.startTime,
+      draft.endTime || item.endTime
+    );
     onUpdate({
       ...item,
-      startTime: draft.startTime || item.startTime,
-      endTime: draft.endTime || item.endTime,
+      startTime: norm.startTime,
+      endTime: norm.endTime,
       title: draft.title.trim(),
       categoryId: draft.categoryId,
       memo: draft.memo,
@@ -116,6 +138,8 @@ export const TimelineCard: React.FC<TimelineCardProps> = ({
     setIsEditing(false);
     setSheenKey((k) => k + 1);
   };
+
+  const showActions = !compactActions || isSelected || isActiveNow;
 
   return (
     <motion.div
@@ -292,82 +316,120 @@ export const TimelineCard: React.FC<TimelineCardProps> = ({
               <div className="card-memo">{item.memo}</div>
             )}
 
-            <div className="card-actions-row">
-              {!item.completed && !item.isAllDay && (
-                <motion.button
-                  type="button"
-                  whileTap={{ scale: 0.9 }}
-                  className={`card-icon-action-btn ${isActiveNow ? 'is-primary-subtle' : ''}`}
-                  aria-label="集中タイマー"
-                  title="集中タイマー"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onOpenFocusTimer(item);
-                  }}
-                >
-                  <Timer size={14} />
-                </motion.button>
-              )}
+            {showActions && (
+              <div className="card-actions-row">
+                {!item.completed && !item.isAllDay && (
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.9 }}
+                    className={`card-icon-action-btn ${isActiveNow ? 'is-primary-subtle' : ''}`}
+                    aria-label="集中タイマー"
+                    title="集中タイマー"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onOpenFocusTimer(item);
+                    }}
+                  >
+                    <Timer size={14} />
+                  </motion.button>
+                )}
 
-              {linkedGoalDomain && (
-                <motion.button
-                  type="button"
-                  whileTap={{ scale: 0.9 }}
-                  className="card-icon-action-btn"
-                  aria-label="復習・課題"
-                  title="復習・課題"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onOpenGoalBriefing(linkedGoalDomain.id);
-                  }}
-                >
-                  <Target size={14} />
-                </motion.button>
-              )}
+                {!isGCal && !isPatternMode && !item.completed && (
+                  <>
+                    {onShiftMinutes && (
+                      <motion.button
+                        type="button"
+                        whileTap={{ scale: 0.9 }}
+                        className="card-quick-pill-btn num-font"
+                        aria-label="30分後ろにずらす"
+                        title="30分後ろにずらす"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onShiftMinutes(30);
+                        }}
+                      >
+                        +30m
+                      </motion.button>
+                    )}
 
-              <motion.button
-                type="button"
-                whileTap={{ scale: 0.9 }}
-                className={`card-icon-action-btn ${item.completed ? 'is-done' : ''}`}
-                aria-label="完了"
-                title="完了"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onToggleComplete();
-                }}
-              >
-                <Check size={15} />
-              </motion.button>
+                    {onMoveToTomorrow && (
+                      <motion.button
+                        type="button"
+                        whileTap={{ scale: 0.9 }}
+                        className="card-icon-action-btn"
+                        aria-label="翌日へ送る"
+                        title="翌日へ送る"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onMoveToTomorrow();
+                        }}
+                      >
+                        <ArrowRight size={14} />
+                      </motion.button>
+                    )}
+                  </>
+                )}
 
-              {!isGCal && (
-                <>
+                {linkedGoalDomain && (
                   <motion.button
                     type="button"
                     whileTap={{ scale: 0.9 }}
                     className="card-icon-action-btn"
-                    aria-label="編集"
-                    title="編集"
-                    onClick={startEdit}
-                  >
-                    <Pencil size={14} />
-                  </motion.button>
-
-                  <motion.button
-                    type="button"
-                    whileTap={{ scale: 0.9 }}
-                    className="card-icon-action-btn danger"
-                    aria-label="削除"
-                    title="削除"
+                    aria-label="復習・課題"
+                    title="復習・課題"
                     onClick={(e) => {
                       e.stopPropagation();
-                      onDelete();
+                      onOpenGoalBriefing(linkedGoalDomain.id);
                     }}
                   >
-                    <Trash2 size={14} />
+                    <Target size={14} />
                   </motion.button>
-                </>
-              )}
-            </div>
+                )}
+
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.9 }}
+                  className={`card-icon-action-btn ${item.completed ? 'is-done' : ''}`}
+                  aria-label="完了"
+                  title="完了"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onToggleComplete();
+                  }}
+                >
+                  <Check size={15} />
+                </motion.button>
+
+                {!isGCal && (
+                  <>
+                    <motion.button
+                      type="button"
+                      whileTap={{ scale: 0.9 }}
+                      className="card-icon-action-btn"
+                      aria-label="編集"
+                      title="編集"
+                      onClick={startEdit}
+                    >
+                      <Pencil size={14} />
+                    </motion.button>
+
+                    <motion.button
+                      type="button"
+                      whileTap={{ scale: 0.9 }}
+                      className="card-icon-action-btn danger"
+                      aria-label="削除"
+                      title="削除"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onDelete();
+                      }}
+                    >
+                      <Trash2 size={14} />
+                    </motion.button>
+                  </>
+                )}
+              </div>
+            )}
 
             {isActiveNow && (
               <div className="active-progress-track">
