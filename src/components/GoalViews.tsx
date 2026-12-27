@@ -123,7 +123,7 @@ export const GoalDomainListView: React.FC<GoalDomainListViewProps> = ({
                         style={{
                           border: `1px solid ${domainColor}55`,
                           background: `${domainColor}16`,
-                          color: '#f5f6fa',
+                          color: 'var(--text-primary)',
                         }}
                       >
                         {activeItems.length}

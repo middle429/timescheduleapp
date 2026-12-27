@@ -1,4 +1,4 @@
-const CACHE_NAME = 'fluid-schedule-shell-v2';
+const CACHE_NAME = 'fluid-schedule-shell-v3';
 const PRECACHE_URLS = [
   './',
   './index.html',

@@ -159,7 +159,7 @@ export const ChecklistCard: React.FC<ChecklistCardProps> = ({
         <div
           className="glass-card-accent-bar"
           style={{
-            background: category ? tagColor : 'rgba(255, 255, 255, 0.35)',
+            background: category ? tagColor : 'rgba(var(--accent-rgb), 0.45)',
             opacity: item.completed ? 0.28 : 0.82,
           }}
         />

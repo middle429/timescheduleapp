@@ -6,6 +6,8 @@ import {
   GoalDomain,
   ScheduleItem,
   SchedulePattern,
+  UI_THEMES,
+  UIThemeId,
 } from './types';
 
 const STORAGE_KEY = 'fluid_schedule_app_v1';
@@ -27,6 +29,7 @@ function makeDefaultKey(): string {
 }
 
 const DEFAULT_SETTINGS: AppSettings = {
+  uiTheme: 'obsidian',
   showFreeSlots: true,
   autoApplyWeekdayPatterns: false,
   compactCards: true,
@@ -399,7 +402,15 @@ export function normalizeFullAppData(
     }
   }
 
+  const validThemeIds = new Set<string>(UI_THEMES.map((t) => t.id));
+  const rawTheme = parsed.settings?.uiTheme;
+  const resolvedUiTheme: UIThemeId =
+    typeof rawTheme === 'string' && validThemeIds.has(rawTheme)
+      ? (rawTheme as UIThemeId)
+      : DEFAULT_SETTINGS.uiTheme;
+
   const settings: AppSettings = {
+    uiTheme: resolvedUiTheme,
     showFreeSlots:
       typeof parsed.settings?.showFreeSlots === 'boolean'
         ? parsed.settings.showFreeSlots

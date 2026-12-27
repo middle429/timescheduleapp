@@ -74,7 +74,7 @@ export const CheckNodeButton: React.FC<CheckNodeButtonProps> = ({
           >
             <motion.path
               d="M5 12.5L10 17.5L19.5 7.5"
-              stroke="#07080c"
+              stroke="var(--accent-ink)"
               strokeWidth="3"
               strokeLinecap="round"
               strokeLinejoin="round"

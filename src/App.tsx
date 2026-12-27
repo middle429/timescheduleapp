@@ -28,6 +28,7 @@ import {
   GoalReflectionItem,
   GoalSessionRecord,
   ScheduleItem,
+  UI_THEMES,
   resolveCategoryColor,
 } from './types';
 import {
@@ -383,6 +384,19 @@ export const App: React.FC = () => {
   useEffect(() => {
     saveAppData(data);
   }, [data]);
+
+  // Apply UI Theme Palette to root document & mobile status-bar theme-color
+  useEffect(() => {
+    const themeId = data.settings.uiTheme || 'obsidian';
+    document.documentElement.setAttribute('data-ui-theme', themeId);
+    const found = UI_THEMES.find((t) => t.id === themeId);
+    if (found) {
+      const meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) {
+        meta.setAttribute('content', found.themeColor);
+      }
+    }
+  }, [data.settings.uiTheme]);
 
   // Live clock tick (only re-render when minute/date actually changes)
   useEffect(() => {
@@ -1656,7 +1670,7 @@ export const App: React.FC = () => {
     : 0;
 
   return (
-    <div className="app-stage">
+    <div className="app-stage" data-ui-theme={data.settings.uiTheme || 'obsidian'}>
       <div className="phone-frame" ref={phoneRef}>
         <FluidBackground
           ripples={ripples}

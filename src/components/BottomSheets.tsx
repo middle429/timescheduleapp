@@ -801,13 +801,13 @@ export const DateSheet: React.FC<DateSheetProps> = ({
                 padding: '10px 4px',
                 borderRadius: 18,
                 border: active
-                  ? '1.5px solid rgba(255, 255, 255, 0.85)'
+                  ? '1.5px solid var(--accent-mono)'
                   : isToday
-                    ? '1px solid rgba(255, 255, 255, 0.32)'
-                    : '1px solid rgba(255, 255, 255, 0.09)',
+                    ? '1px solid rgba(var(--fg-rgb), 0.34)'
+                    : '1px solid rgba(var(--fg-rgb), 0.1)',
                 background: active
-                  ? 'rgba(255, 255, 255, 0.16)'
-                  : 'rgba(255, 255, 255, 0.04)',
+                  ? 'rgba(var(--accent-rgb), 0.18)'
+                  : 'rgba(var(--fg-rgb), 0.045)',
                 display: 'flex',
                 flexDirection: 'column',
                 alignItems: 'center',

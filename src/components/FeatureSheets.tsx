@@ -11,6 +11,7 @@ import {
   ExternalLink,
   Link2,
   Pause,
+  Palette,
   Play,
   QrCode,
   RefreshCw,
@@ -27,6 +28,7 @@ import {
   ColorPalette,
   GoalDomain,
   ScheduleItem,
+  UI_THEMES,
   resolveCategoryColor,
 } from '../types';
 import {
@@ -639,7 +641,7 @@ export const FocusTimerSheet: React.FC<FocusTimerSheetProps> = ({
                 cy="105"
                 r={radius}
                 fill="none"
-                stroke="rgba(255, 255, 255, 0.09)"
+                stroke="rgba(var(--fg-rgb), 0.11)"
                 strokeWidth="5"
               />
               <circle
@@ -647,7 +649,7 @@ export const FocusTimerSheet: React.FC<FocusTimerSheetProps> = ({
                 cy="105"
                 r={radius}
                 fill="none"
-                stroke="#f5f6fa"
+                stroke="var(--accent-mono)"
                 strokeWidth="5"
                 strokeLinecap="round"
                 strokeDasharray={circumference}
@@ -655,7 +657,7 @@ export const FocusTimerSheet: React.FC<FocusTimerSheetProps> = ({
                 transform="rotate(-90 105 105)"
                 style={{
                   transition: 'stroke-dashoffset 0.45s ease-out',
-                  filter: 'drop-shadow(0 0 8px rgba(255,255,255,0.45))',
+                  filter: 'drop-shadow(0 0 8px rgba(var(--accent-rgb), 0.45))',
                 }}
               />
             </svg>
@@ -1063,6 +1065,44 @@ export const InsightsAndDataSheet: React.FC<InsightsAndDataSheetProps> = ({
         </button>
       }
     >
+      {/* 0. UI Color Palette Selector */}
+      <div className="inline-new-cat-box">
+        <div className="gcal-title-inline">
+          <Palette size={14} />
+          <span>カラーパレット</span>
+        </div>
+
+        <div className="ui-theme-grid">
+          {UI_THEMES.map((theme) => {
+            const active = (data.settings.uiTheme || 'obsidian') === theme.id;
+            return (
+              <button
+                key={theme.id}
+                type="button"
+                className={`ui-theme-tile ${active ? 'is-active-theme' : ''}`}
+                onClick={() => onUpdateSettings({ uiTheme: theme.id })}
+              >
+                <span
+                  className="ui-theme-orb"
+                  style={{
+                    background: `linear-gradient(135deg, ${theme.bgPreview} 0%, ${theme.surfacePreview} 100%)`,
+                  }}
+                >
+                  <span
+                    className="ui-theme-orb-accent"
+                    style={{
+                      background: theme.accentPreview,
+                      boxShadow: `0 0 7px ${theme.accentPreview}88`,
+                    }}
+                  />
+                </span>
+                <span className="ui-theme-name">{theme.name}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       {/* 1. Monochrome Activity Heatmap */}
       <div className="inline-new-cat-box">
         <div className="heatmap-metrics-row">
@@ -1543,7 +1583,7 @@ export const InsightsAndDataSheet: React.FC<InsightsAndDataSheetProps> = ({
         )}
 
         {restoreStatus === 'ok' && (
-          <div style={{ fontSize: '0.78rem', color: '#f5f6fa', textAlign: 'center' }}>
+          <div style={{ fontSize: '0.78rem', color: 'var(--text-primary)', textAlign: 'center' }}>
             復元完了
           </div>
         )}

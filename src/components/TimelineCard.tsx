@@ -220,7 +220,7 @@ export const TimelineCard: React.FC<TimelineCardProps> = ({
           className="glass-card-accent-bar"
           style={{
             background:
-              isGCal || category ? tagColor : 'rgba(255, 255, 255, 0.35)',
+              isGCal || category ? tagColor : 'rgba(var(--accent-rgb), 0.45)',
             opacity: item.completed ? 0.32 : isActiveNow ? 0.98 : 0.82,
           }}
         />
