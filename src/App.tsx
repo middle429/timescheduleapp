@@ -688,7 +688,14 @@ export const App: React.FC = () => {
     if (!showLiveTimeline) return null;
     return (
       currentItems.find((item) => {
-        if (item.completed || item.isAllDay) return false;
+        if (
+          item.completed ||
+          item.isAllDay ||
+          !item.startTime ||
+          !item.endTime
+        ) {
+          return false;
+        }
         const s = timeToMinutes(item.startTime);
         const e = timeToMinutes(item.endTime);
         return e > s && nowMinutes >= s && nowMinutes < e;
@@ -701,7 +708,7 @@ export const App: React.FC = () => {
     if (visibleItems.length === 0) return 0;
     for (let i = 0; i < visibleItems.length; i++) {
       const item = visibleItems[i];
-      if (item.isAllDay) continue;
+      if (item.isAllDay || !item.startTime || !item.endTime) continue;
       const s = timeToMinutes(item.startTime);
       const e = timeToMinutes(item.endTime);
       if ((e > s && nowMinutes >= s && nowMinutes < e) || s > nowMinutes) {
@@ -802,10 +809,11 @@ export const App: React.FC = () => {
       if (matched) autoGoalId = matched.id;
     }
 
+    const isUnscheduled = !draft.startTime && !draft.endTime;
     const newItem: ScheduleItem = {
       id: generateId(),
-      startTime: draft.startTime || '09:00',
-      endTime: draft.endTime || '10:00',
+      startTime: isUnscheduled ? '' : draft.startTime || '09:00',
+      endTime: isUnscheduled ? '' : draft.endTime || '10:00',
       title: draft.title,
       categoryId: draft.categoryId,
       memo: draft.memo,
@@ -813,7 +821,7 @@ export const App: React.FC = () => {
       linkedGoalDomainId: autoGoalId,
     };
     updateCurrentItems((items) => [...items, newItem]);
-    setSelectedItemId(newItem.id);
+    setSelectedItemId(null);
     setPrefilledSlot(null);
     emitRipple();
   };
@@ -968,6 +976,58 @@ export const App: React.FC = () => {
     updateCurrentItems((items) => items.filter((item) => item.id !== id));
     if (selectedItemId === id) setSelectedItemId(null);
     showUndoToast('予定を削除', snapshot);
+  };
+
+  // Instant 1-tap Checklist -> Schedule move without requiring time setup upfront
+  const handleMoveChecklistToScheduleInstant = (
+    checklistItem: ChecklistItem
+  ) => {
+    const snapshot = data;
+    const matchedGoal = data.goalDomains.find(
+      (d) =>
+        d.name.length > 0 &&
+        (checklistItem.title.includes(d.name) ||
+          d.name === checklistItem.title)
+    );
+
+    const newItem: ScheduleItem = {
+      id: generateId(),
+      startTime: '',
+      endTime: '',
+      title: checklistItem.title,
+      categoryId: checklistItem.categoryId,
+      memo: checklistItem.memo,
+      completed: Boolean(checklistItem.completed),
+      sourceChecklistId: checklistItem.pinned ? checklistItem.id : undefined,
+      linkedGoalDomainId: matchedGoal?.id,
+    };
+
+    setData((prev) => {
+      const existing = prev.schedulesByDate[selectedDate] ?? [];
+      const nextChecklist = checklistItem.pinned
+        ? prev.checklistItems
+        : prev.checklistItems.filter((c) => c.id !== checklistItem.id);
+      return {
+        ...prev,
+        checklistItems: nextChecklist,
+        schedulesByDate: {
+          ...prev.schedulesByDate,
+          [selectedDate]: sortScheduleItems([...existing, newItem]),
+        },
+      };
+    });
+
+    autoScrolledKeyRef.current = `schedule:${selectedDate}`;
+    setActivePatternId(null);
+    setSelectedItemId(null);
+    setViewMode('schedule');
+    window.requestAnimationFrame(() => {
+      if (mainScrollRef.current) {
+        mainScrollRef.current.scrollTop = 0;
+      }
+    });
+    pushRipplePercent(50, 40);
+    showUndoToast('予定へ移動', snapshot);
   };
 
   // Checklist -> Schedule placement
@@ -1533,7 +1593,9 @@ export const App: React.FC = () => {
         defaultEnd: prefilledSlot.end,
       };
     }
-    const timedItems = currentItems.filter((i) => !i.isAllDay);
+    const timedItems = currentItems.filter(
+      (i) => !i.isAllDay && Boolean(i.startTime && i.endTime)
+    );
     if (timedItems.length > 0) {
       const lastEnd = timedItems[timedItems.length - 1].endTime;
       if (timeToMinutes(lastEnd) <= 22 * 60 + 55) {
@@ -1776,10 +1838,17 @@ export const App: React.FC = () => {
                               ? goalDomainMap.get(item.linkedGoalDomainId)
                               : undefined;
 
-                            const sMin = timeToMinutes(item.startTime);
-                            const eMin = timeToMinutes(item.endTime);
-                            const isActiveNow =
+                            const hasItemTime =
                               !item.isAllDay &&
+                              Boolean(item.startTime && item.endTime);
+                            const sMin = hasItemTime
+                              ? timeToMinutes(item.startTime)
+                              : -1;
+                            const eMin = hasItemTime
+                              ? timeToMinutes(item.endTime)
+                              : -1;
+                            const isActiveNow =
+                              hasItemTime &&
                               showLiveTimeline &&
                               !item.completed &&
                               eMin > sMin &&
@@ -1796,13 +1865,13 @@ export const App: React.FC = () => {
                             const gapMinutes =
                               data.settings.showFreeSlots &&
                               categoryFilterId === 'all' &&
-                              !item.isAllDay &&
+                              hasItemTime &&
                               prevMaxEndMin >= 0 &&
                               sMin - prevMaxEndMin >= 30
                                 ? sMin - prevMaxEndMin
                                 : 0;
 
-                            if (!item.isAllDay && eMin > runningMaxEndMin) {
+                            if (hasItemTime && eMin > runningMaxEndMin) {
                               runningMaxEndMin = eMin;
                               runningMaxEndTimeStr = item.endTime;
                             }
@@ -1852,10 +1921,13 @@ export const App: React.FC = () => {
                                   activeProgress={progress}
                                   compactActions={data.settings.compactCards}
                                   isPatternMode={activePattern !== null}
-                                  onSelect={() =>
-                                    setSelectedItemId((prev) =>
-                                      prev === item.id ? null : item.id
-                                    )
+                                  suggestedStartTime={defaultStart}
+                                  suggestedEndTime={defaultEnd}
+                                  onOpenActions={() =>
+                                    setSelectedItemId(item.id)
+                                  }
+                                  onDismissActions={() =>
+                                    setSelectedItemId(null)
                                   }
                                   onToggleComplete={() =>
                                     handleToggleComplete(item.id)
@@ -1937,10 +2009,11 @@ export const App: React.FC = () => {
                                 palettes={data.palettes}
                                 isSelected={selectedItemId === item.id}
                                 compactActions={data.settings.compactCards}
-                                onSelect={() =>
-                                  setSelectedItemId((prev) =>
-                                    prev === item.id ? null : item.id
-                                  )
+                                onOpenActions={() =>
+                                  setSelectedItemId(item.id)
+                                }
+                                onDismissActions={() =>
+                                  setSelectedItemId(null)
                                 }
                                 onToggleComplete={() =>
                                   handleToggleChecklistComplete(item.id)
@@ -1949,7 +2022,7 @@ export const App: React.FC = () => {
                                   handleToggleChecklistPin(item.id)
                                 }
                                 onSendToSchedule={() =>
-                                  setChecklistToScheduleItem(item)
+                                  handleMoveChecklistToScheduleInstant(item)
                                 }
                                 onUpdate={handleUpdateChecklistItem}
                                 onDelete={() =>
@@ -1994,10 +2067,11 @@ export const App: React.FC = () => {
                                 palettes={data.palettes}
                                 isSelected={selectedItemId === item.id}
                                 compactActions={data.settings.compactCards}
-                                onSelect={() =>
-                                  setSelectedItemId((prev) =>
-                                    prev === item.id ? null : item.id
-                                  )
+                                onOpenActions={() =>
+                                  setSelectedItemId(item.id)
+                                }
+                                onDismissActions={() =>
+                                  setSelectedItemId(null)
                                 }
                                 onToggleComplete={() =>
                                   handleToggleChecklistComplete(item.id)
@@ -2006,7 +2080,7 @@ export const App: React.FC = () => {
                                   handleToggleChecklistPin(item.id)
                                 }
                                 onSendToSchedule={() =>
-                                  setChecklistToScheduleItem(item)
+                                  handleMoveChecklistToScheduleInstant(item)
                                 }
                                 onUpdate={handleUpdateChecklistItem}
                                 onDelete={() =>

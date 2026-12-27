@@ -2594,3 +2594,67 @@ textarea {
   flex-shrink: 0;
   cursor: pointer;
 }
+
+
+/* Unscheduled Time Setup & Long-Press Card Styles */
+.long-pressable-card {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.quick-duration-row.five-cols {
+  grid-template-columns: repeat(5, 1fr);
+}
+
+.card-set-time-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3.5px 10px;
+  border-radius: 999px;
+  border: 1px dashed rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.065);
+  color: var(--text-primary);
+  font-size: 0.75rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.18s ease, border-color 0.18s ease;
+}
+
+.card-set-time-btn:active {
+  background: rgba(255, 255, 255, 0.15);
+  border-color: rgba(255, 255, 255, 0.5);
+}
+
+.card-time-tap-btn {
+  border: none;
+  background: transparent;
+  padding: 2px 6px 2px 0;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.card-time-tap-btn:active {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.card-inline-move-btn {
+  width: 27px;
+  height: 27px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.075);
+  color: var(--text-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.card-inline-move-btn:active {
+  background: rgba(255, 255, 255, 0.18);
+}

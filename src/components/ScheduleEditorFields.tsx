@@ -44,6 +44,7 @@ interface ScheduleEditorFieldsProps {
   autoFocusTitle?: boolean;
   showTimeRange?: boolean;
   showRoutineToggle?: boolean;
+  suggestedStartTime?: string;
   titlePlaceholder?: string;
 }
 
@@ -60,6 +61,7 @@ export const ScheduleEditorFields: React.FC<ScheduleEditorFieldsProps> = ({
   autoFocusTitle = false,
   showTimeRange = true,
   showRoutineToggle = false,
+  suggestedStartTime = '09:00',
   titlePlaceholder = '予定名',
 }) => {
   const [addingCat, setAddingCat] = useState(false);
@@ -85,59 +87,85 @@ export const ScheduleEditorFields: React.FC<ScheduleEditorFieldsProps> = ({
     <>
       {showTimeRange && (
         <div className="time-range-block">
-          <div className="time-inputs-row">
-            <input
-              type="time"
-              className="glass-input time-input num-font"
-              value={draft.startTime}
-              onChange={(e) => {
-                const nextStart = e.target.value;
-                if (!nextStart) {
-                  onChange({ ...draft, startTime: nextStart });
-                  return;
+          {Boolean(draft.startTime || draft.endTime) && (
+            <div className="time-inputs-row">
+              <input
+                type="time"
+                className="glass-input time-input num-font"
+                value={draft.startTime}
+                onChange={(e) => {
+                  const nextStart = e.target.value;
+                  if (!nextStart) {
+                    onChange({ ...draft, startTime: '', endTime: '' });
+                    return;
+                  }
+                  const prevDur =
+                    draft.startTime && draft.endTime
+                      ? timeToMinutes(draft.endTime) -
+                        timeToMinutes(draft.startTime)
+                      : 60;
+                  const keepDur = prevDur > 0 ? prevDur : 60;
+                  const nextEnd = minutesToHHMM(
+                    Math.min(23 * 60 + 59, timeToMinutes(nextStart) + keepDur)
+                  );
+                  onChange({
+                    ...draft,
+                    startTime: nextStart,
+                    endTime: nextEnd,
+                  });
+                }}
+                aria-label="開始時刻"
+              />
+              <span
+                className="num-font"
+                style={{ opacity: 0.55, fontWeight: 700 }}
+              >
+                〜
+              </span>
+              <input
+                type="time"
+                className="glass-input time-input num-font"
+                value={draft.endTime}
+                onChange={(e) =>
+                  onChange({ ...draft, endTime: e.target.value })
                 }
-                const prevDur =
-                  timeToMinutes(draft.endTime) - timeToMinutes(draft.startTime);
-                const keepDur = prevDur > 0 ? prevDur : 60;
-                const nextEnd = minutesToHHMM(
-                  Math.min(23 * 60 + 59, timeToMinutes(nextStart) + keepDur)
-                );
+                aria-label="終了時刻"
+              />
+            </div>
+          )}
+
+          <div className="quick-duration-row five-cols">
+            <button
+              type="button"
+              className={`cat-filter-pill quick-dur-pill ${!draft.startTime && !draft.endTime ? 'is-active-pill' : ''}`}
+              onClick={() =>
                 onChange({
                   ...draft,
-                  startTime: nextStart,
-                  endTime: nextEnd,
-                });
-              }}
-              aria-label="開始時刻"
-            />
-            <span className="num-font" style={{ opacity: 0.55, fontWeight: 700 }}>
-              〜
-            </span>
-            <input
-              type="time"
-              className="glass-input time-input num-font"
-              value={draft.endTime}
-              onChange={(e) =>
-                onChange({ ...draft, endTime: e.target.value })
+                  startTime: '',
+                  endTime: '',
+                })
               }
-              aria-label="終了時刻"
-            />
-          </div>
-
-          <div className="quick-duration-row">
+            >
+              未定
+            </button>
             {QUICK_DURATIONS.map((qd) => {
-              const curDur =
-                timeToMinutes(draft.endTime) - timeToMinutes(draft.startTime);
-              const active = curDur === qd.mins;
+              const hasTime = Boolean(draft.startTime && draft.endTime);
+              const curDur = hasTime
+                ? timeToMinutes(draft.endTime) - timeToMinutes(draft.startTime)
+                : -1;
+              const active = hasTime && curDur === qd.mins;
               return (
                 <button
                   key={qd.mins}
                   type="button"
                   className={`cat-filter-pill quick-dur-pill num-font ${active ? 'is-active-pill' : ''}`}
                   onClick={() => {
-                    const sMin = timeToMinutes(draft.startTime || '09:00');
+                    const baseStart =
+                      draft.startTime || suggestedStartTime || '09:00';
+                    const sMin = timeToMinutes(baseStart);
                     onChange({
                       ...draft,
+                      startTime: baseStart,
                       endTime: minutesToHHMM(
                         Math.min(23 * 60 + 59, sMin + qd.mins)
                       ),

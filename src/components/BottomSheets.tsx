@@ -179,6 +179,7 @@ export const AddScheduleSheet: React.FC<AddScheduleSheetProps> = ({
         onResetPresets={onResetPresets}
         onOpenTagManager={onOpenTagManager}
         autoFocusTitle
+        suggestedStartTime={initialStartTime}
       />
     </SheetShell>
   );

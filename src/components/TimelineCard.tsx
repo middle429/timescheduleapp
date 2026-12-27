@@ -4,6 +4,7 @@ import {
   ArrowRight,
   Calendar,
   Check,
+  Clock,
   Pencil,
   Target,
   Timer,
@@ -18,6 +19,7 @@ import {
   resolveCategoryColor,
 } from '../types';
 import { normalizeTimeRange } from '../storage';
+import { useCardLongPress } from '../hooks/useCardLongPress';
 import { ScheduleDraft, ScheduleEditorFields } from './ScheduleEditorFields';
 import { CheckNodeButton, GlassSheenSweep } from './MotionEffects';
 
@@ -33,7 +35,10 @@ interface TimelineCardProps {
   activeProgress: number;
   compactActions?: boolean;
   isPatternMode?: boolean;
-  onSelect: () => void;
+  suggestedStartTime?: string;
+  suggestedEndTime?: string;
+  onOpenActions: () => void;
+  onDismissActions: () => void;
   onToggleComplete: () => void;
   onShiftMinutes?: (mins: number) => void;
   onMoveToTomorrow?: () => void;
@@ -65,7 +70,10 @@ export const TimelineCard: React.FC<TimelineCardProps> = ({
   activeProgress,
   compactActions = true,
   isPatternMode = false,
-  onSelect,
+  suggestedStartTime = '09:00',
+  suggestedEndTime = '10:00',
+  onOpenActions,
+  onDismissActions,
   onToggleComplete,
   onShiftMinutes,
   onMoveToTomorrow,
@@ -79,6 +87,7 @@ export const TimelineCard: React.FC<TimelineCardProps> = ({
   onOpenFocusTimer,
 }) => {
   const [isEditing, setIsEditing] = useState(false);
+  const [focusTitleOnEdit, setFocusTitleOnEdit] = useState(false);
   const [sheenKey, setSheenKey] = useState(0);
   const prevCompleted = useRef(item.completed);
 
@@ -92,6 +101,7 @@ export const TimelineCard: React.FC<TimelineCardProps> = ({
   });
 
   const isGCal = Boolean(item.isGoogleCalendar);
+  const hasTime = Boolean(item.startTime && item.endTime);
   const gcalColor = item.googleCalendarColor || '#e2e8f0';
   const tagColor = isGCal ? gcalColor : resolveCategoryColor(category, palettes);
   const linkedGoalColor = linkedGoalDomain
@@ -115,17 +125,37 @@ export const TimelineCard: React.FC<TimelineCardProps> = ({
       memo: item.memo,
       linkedGoalDomainId: item.linkedGoalDomainId,
     });
+    setFocusTitleOnEdit(true);
     setIsEditing(true);
-    onSelect();
+    onOpenActions();
+  };
+
+  const startTimeEdit = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (isGCal) return;
+    setDraft({
+      startTime: item.startTime || suggestedStartTime,
+      endTime: item.endTime || suggestedEndTime,
+      title: item.title,
+      categoryId: item.categoryId,
+      memo: item.memo,
+      linkedGoalDomainId: item.linkedGoalDomainId,
+    });
+    setFocusTitleOnEdit(false);
+    setIsEditing(true);
+    onOpenActions();
   };
 
   const handleSave = (e: React.MouseEvent) => {
     e.stopPropagation();
     if (!draft.title.trim()) return;
-    const norm = normalizeTimeRange(
-      draft.startTime || item.startTime,
-      draft.endTime || item.endTime
-    );
+    const isUnscheduled = !draft.startTime && !draft.endTime;
+    const norm = isUnscheduled
+      ? { startTime: '', endTime: '' }
+      : normalizeTimeRange(
+          draft.startTime || suggestedStartTime,
+          draft.endTime || suggestedEndTime
+        );
     onUpdate({
       ...item,
       startTime: norm.startTime,
@@ -140,6 +170,22 @@ export const TimelineCard: React.FC<TimelineCardProps> = ({
   };
 
   const showActions = !compactActions || isSelected || isActiveNow;
+
+  const longPressHandlers = useCardLongPress({
+    enabled: compactActions && !isEditing,
+    onLongPress: () => {
+      setSheenKey((k) => k + 1);
+      onOpenActions();
+    },
+    onShortTap: () => {
+      setSheenKey((k) => k + 1);
+      if (compactActions && isSelected) {
+        onDismissActions();
+      } else if (!compactActions) {
+        onOpenActions();
+      }
+    },
+  });
 
   return (
     <motion.div
@@ -163,11 +209,8 @@ export const TimelineCard: React.FC<TimelineCardProps> = ({
         layout
         transition={SPRING}
         whileTap={!isEditing ? { scale: 0.985 } : undefined}
-        onClick={() => {
-          setSheenKey((k) => k + 1);
-          onSelect();
-        }}
-        className={`glass-card ${item.completed && !isEditing ? 'is-completed' : ''} ${isActiveNow ? 'is-active-now' : ''} ${isSelected ? 'is-selected' : ''}`}
+        {...longPressHandlers}
+        className={`glass-card ${!isEditing ? 'long-pressable-card' : ''} ${item.completed && !isEditing ? 'is-completed' : ''} ${isActiveNow ? 'is-active-now' : ''} ${isSelected ? 'is-selected' : ''}`}
       >
         <GlassSheenSweep triggerKey={sheenKey} />
 
@@ -200,7 +243,8 @@ export const TimelineCard: React.FC<TimelineCardProps> = ({
               onUpdatePresetColor={onUpdatePresetColor}
               onResetPresets={onResetPresets}
               onOpenTagManager={onOpenTagManager}
-              autoFocusTitle
+              autoFocusTitle={focusTitleOnEdit}
+              suggestedStartTime={suggestedStartTime}
             />
 
             <div className="inline-editor-footer" style={{ marginTop: 4 }}>
@@ -231,16 +275,43 @@ export const TimelineCard: React.FC<TimelineCardProps> = ({
         ) : (
           <>
             <div className="card-top-meta">
-              <span
-                className={`card-time-range ${item.isAllDay ? '' : 'num-font'} ${isActiveNow ? 'is-active-now' : ''}`}
-              >
-                {isActiveNow && <span className="active-live-indicator" />}
-                <span>
-                  {item.isAllDay
-                    ? '終日'
-                    : `${item.startTime} - ${item.endTime}`}
+              {item.isAllDay ? (
+                <span className="card-time-range">
+                  <span>終日</span>
                 </span>
-              </span>
+              ) : !hasTime ? (
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.93 }}
+                  className="card-set-time-btn"
+                  onClick={startTimeEdit}
+                >
+                  <Clock size={12} />
+                  <span>時刻を設定</span>
+                </motion.button>
+              ) : !isGCal ? (
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.95 }}
+                  className={`card-time-range card-time-tap-btn num-font ${isActiveNow ? 'is-active-now' : ''}`}
+                  onClick={startTimeEdit}
+                  title="タップして時刻を変更"
+                >
+                  {isActiveNow && <span className="active-live-indicator" />}
+                  <span>
+                    {item.startTime} - {item.endTime}
+                  </span>
+                </motion.button>
+              ) : (
+                <span
+                  className={`card-time-range num-font ${isActiveNow ? 'is-active-now' : ''}`}
+                >
+                  {isActiveNow && <span className="active-live-indicator" />}
+                  <span>
+                    {item.startTime} - {item.endTime}
+                  </span>
+                </span>
+              )}
 
               <div className="card-badges-right">
                 {linkedGoalDomain && (
@@ -336,7 +407,7 @@ export const TimelineCard: React.FC<TimelineCardProps> = ({
 
                 {!isGCal && !isPatternMode && !item.completed && (
                   <>
-                    {onShiftMinutes && (
+                    {hasTime && onShiftMinutes ? (
                       <motion.button
                         type="button"
                         whileTap={{ scale: 0.9 }}
@@ -350,6 +421,19 @@ export const TimelineCard: React.FC<TimelineCardProps> = ({
                       >
                         +30m
                       </motion.button>
+                    ) : (
+                      !hasTime && (
+                        <motion.button
+                          type="button"
+                          whileTap={{ scale: 0.9 }}
+                          className="card-icon-action-btn"
+                          aria-label="時刻を設定"
+                          title="時刻を設定"
+                          onClick={startTimeEdit}
+                        >
+                          <Clock size={14} />
+                        </motion.button>
+                      )
                     )}
 
                     {onMoveToTomorrow && (

@@ -200,6 +200,9 @@ export function normalizeTimeRange(
   endTime: string,
   fallbackDurationMins = 60
 ): { startTime: string; endTime: string } {
+  if (!startTime && !endTime) {
+    return { startTime: '', endTime: '' };
+  }
   const s = startTime || '09:00';
   const sMin = timeToMinutes(s);
   const rawEndMin = endTime ? timeToMinutes(endTime) : sMin + fallbackDurationMins;
@@ -226,9 +229,10 @@ export function formatDurationJP(mins: number): string {
 
 export function sortScheduleItems(items: ScheduleItem[]): ScheduleItem[] {
   return [...items].sort((a, b) => {
-    const aAllDay = Boolean(a.isAllDay);
-    const bAllDay = Boolean(b.isAllDay);
-    if (aAllDay !== bAllDay) return aAllDay ? -1 : 1;
+    const aRank = a.isAllDay ? 0 : !a.startTime ? 1 : 2;
+    const bRank = b.isAllDay ? 0 : !b.startTime ? 1 : 2;
+    if (aRank !== bRank) return aRank - bRank;
+    if (aRank < 2) return 0;
     const diffStart = timeToMinutes(a.startTime) - timeToMinutes(b.startTime);
     if (diffStart !== 0) return diffStart;
     return timeToMinutes(a.endTime) - timeToMinutes(b.endTime);
@@ -381,8 +385,8 @@ export function normalizeFullAppData(
         schedulesByDate[k] = sortScheduleItems(
           list.map((s) => ({
             id: s.id || generateId(),
-            startTime: s.startTime || '09:00',
-            endTime: s.endTime || '10:00',
+            startTime: typeof s.startTime === 'string' ? s.startTime : '09:00',
+            endTime: typeof s.endTime === 'string' ? s.endTime : '10:00',
             title: s.title || '',
             categoryId: s.categoryId || '',
             memo: s.memo ?? '',

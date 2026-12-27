@@ -15,6 +15,7 @@ import {
   ColorPalette,
   resolveCategoryColor,
 } from '../types';
+import { useCardLongPress } from '../hooks/useCardLongPress';
 import { ScheduleDraft, ScheduleEditorFields } from './ScheduleEditorFields';
 import { CheckNodeButton, GlassSheenSweep } from './MotionEffects';
 
@@ -25,7 +26,8 @@ interface ChecklistCardProps {
   palettes: ColorPalette[];
   isSelected: boolean;
   compactActions?: boolean;
-  onSelect: () => void;
+  onOpenActions: () => void;
+  onDismissActions: () => void;
   onToggleComplete: () => void;
   onTogglePin: () => void;
   onSendToSchedule: () => void;
@@ -50,7 +52,8 @@ export const ChecklistCard: React.FC<ChecklistCardProps> = ({
   palettes,
   isSelected,
   compactActions = true,
-  onSelect,
+  onOpenActions,
+  onDismissActions,
   onToggleComplete,
   onTogglePin,
   onSendToSchedule,
@@ -94,7 +97,7 @@ export const ChecklistCard: React.FC<ChecklistCardProps> = ({
       pinned: Boolean(item.pinned),
     });
     setIsEditing(true);
-    onSelect();
+    onOpenActions();
   };
 
   const handleSave = (e: React.MouseEvent) => {
@@ -110,6 +113,22 @@ export const ChecklistCard: React.FC<ChecklistCardProps> = ({
     setIsEditing(false);
     setSheenKey((k) => k + 1);
   };
+
+  const longPressHandlers = useCardLongPress({
+    enabled: compactActions && !isEditing,
+    onLongPress: () => {
+      setSheenKey((k) => k + 1);
+      onOpenActions();
+    },
+    onShortTap: () => {
+      setSheenKey((k) => k + 1);
+      if (compactActions && isSelected) {
+        onDismissActions();
+      } else if (!compactActions) {
+        onOpenActions();
+      }
+    },
+  });
 
   return (
     <motion.div
@@ -132,11 +151,8 @@ export const ChecklistCard: React.FC<ChecklistCardProps> = ({
         layout
         transition={SPRING}
         whileTap={!isEditing ? { scale: 0.985 } : undefined}
-        onClick={() => {
-          setSheenKey((k) => k + 1);
-          onSelect();
-        }}
-        className={`glass-card ${item.completed && !isEditing ? 'is-completed' : ''} ${isSelected ? 'is-selected' : ''}`}
+        {...longPressHandlers}
+        className={`glass-card ${!isEditing ? 'long-pressable-card' : ''} ${item.completed && !isEditing ? 'is-completed' : ''} ${isSelected ? 'is-selected' : ''}`}
       >
         <GlassSheenSweep triggerKey={sheenKey} />
 
@@ -213,24 +229,42 @@ export const ChecklistCard: React.FC<ChecklistCardProps> = ({
                 )}
               </div>
 
-              {category && (
-                <span
-                  className="card-category-pill"
-                  style={{
-                    borderColor: `${tagColor}40`,
-                    background: `${tagColor}12`,
-                  }}
-                >
+              <div className="card-badges-right">
+                {category && (
                   <span
-                    className="cat-mini-dot"
+                    className="card-category-pill"
                     style={{
-                      background: tagColor,
-                      boxShadow: `0 0 6px ${tagColor}88`,
+                      borderColor: `${tagColor}40`,
+                      background: `${tagColor}12`,
                     }}
-                  />
-                  <span>{category.name}</span>
-                </span>
-              )}
+                  >
+                    <span
+                      className="cat-mini-dot"
+                      style={{
+                        background: tagColor,
+                        boxShadow: `0 0 6px ${tagColor}88`,
+                      }}
+                    />
+                    <span>{category.name}</span>
+                  </span>
+                )}
+
+                {!item.completed && (
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.9 }}
+                    className="card-inline-move-btn"
+                    aria-label="予定へ移動"
+                    title="予定へ移動"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onSendToSchedule();
+                    }}
+                  >
+                    <CalendarPlus size={13} />
+                  </motion.button>
+                )}
+              </div>
             </div>
 
             <div className="card-title-wrap">
@@ -259,8 +293,8 @@ export const ChecklistCard: React.FC<ChecklistCardProps> = ({
                     type="button"
                     whileTap={{ scale: 0.9 }}
                     className="card-icon-action-btn"
-                    aria-label="予定へ追加"
-                    title="予定へ追加"
+                    aria-label="予定へ移動"
+                    title="予定へ移動"
                     onClick={(e) => {
                       e.stopPropagation();
                       onSendToSchedule();

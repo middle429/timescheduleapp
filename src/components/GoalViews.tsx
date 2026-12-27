@@ -17,6 +17,7 @@ import {
   GoalReflectionItem,
   resolveCategoryColor,
 } from '../types';
+import { useCardLongPress } from '../hooks/useCardLongPress';
 import { CheckNodeButton, GlassSheenSweep } from './MotionEffects';
 import { TagColorPicker } from './TagColorPicker';
 
@@ -290,6 +291,20 @@ const ReflectionCard: React.FC<ReflectionCardProps> = ({
     setAddingCat(false);
   };
 
+  const longPressHandlers = useCardLongPress({
+    enabled: compactActions && !isEditing,
+    onLongPress: () => {
+      setSheenKey((k) => k + 1);
+      setIsSelected(true);
+    },
+    onShortTap: () => {
+      setSheenKey((k) => k + 1);
+      if (compactActions && isSelected) {
+        setIsSelected(false);
+      }
+    },
+  });
+
   return (
     <motion.div
       layout="position"
@@ -311,14 +326,8 @@ const ReflectionCard: React.FC<ReflectionCardProps> = ({
       <motion.div
         layout
         transition={SPRING}
-        onClick={(e) => {
-          e.stopPropagation();
-          setSheenKey((k) => k + 1);
-          if (!isEditing) {
-            setIsSelected((v) => !v);
-          }
-        }}
-        className={`glass-card ${isMastered && !isEditing ? 'is-completed' : ''} ${isSelected ? 'is-selected' : ''}`}
+        {...longPressHandlers}
+        className={`glass-card ${!isEditing ? 'long-pressable-card' : ''} ${isMastered && !isEditing ? 'is-completed' : ''} ${isSelected ? 'is-selected' : ''}`}
       >
         <GlassSheenSweep triggerKey={sheenKey} />
 

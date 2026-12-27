@@ -426,12 +426,15 @@ export const FocusTimerSheet: React.FC<FocusTimerSheetProps> = ({
   const [pausedRemaining, setPausedRemaining] = useState(25 * 60);
   const [wallNow, setWallNow] = useState(() => new Date());
 
+  const hasScheduleTime = Boolean(item?.startTime && item?.endTime);
+
   useEffect(() => {
     if (item) {
       const now = new Date();
       const nowSec =
         now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
-      const endSec = timeToMinutes(item.endTime) * 60;
+      const endSec =
+        item.startTime && item.endTime ? timeToMinutes(item.endTime) * 60 : -1;
       if (endSec > nowSec) {
         setMode('schedule');
         setTargetEndMs(null);
@@ -590,13 +593,15 @@ export const FocusTimerSheet: React.FC<FocusTimerSheetProps> = ({
         <div className="focus-timer-container">
           {/* Timer Mode Switch Pills */}
           <div className="focus-mode-pills">
-            <button
-              type="button"
-              className={`cat-filter-pill ${mode === 'schedule' ? 'is-active-pill' : ''}`}
-              onClick={() => switchMode('schedule')}
-            >
-              予定残り
-            </button>
+            {hasScheduleTime && (
+              <button
+                type="button"
+                className={`cat-filter-pill ${mode === 'schedule' ? 'is-active-pill' : ''}`}
+                onClick={() => switchMode('schedule')}
+              >
+                予定残り
+              </button>
+            )}
             <button
               type="button"
               className={`cat-filter-pill ${mode === 'pomo25' ? 'is-active-pill' : ''}`}
@@ -658,9 +663,11 @@ export const FocusTimerSheet: React.FC<FocusTimerSheetProps> = ({
               <div className="focus-countdown-digits num-font">
                 {formatSeconds(remainingSec)}
               </div>
-              <div className="focus-time-sub num-font">
-                {item.startTime} - {item.endTime}
-              </div>
+              {hasScheduleTime && (
+                <div className="focus-time-sub num-font">
+                  {item.startTime} - {item.endTime}
+                </div>
+              )}
             </div>
           </div>
 
